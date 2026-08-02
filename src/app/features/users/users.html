@@ -136,9 +136,9 @@
   <app-pager
     [page]="page()"
     [pageSize]="pageSize()"
-    [total]="usersRes.value()?.total ?? 0"
-    [count]="usersRes.value()?.users?.length ?? 0"
-    [hasNext]="usersRes.value()?.next_token != null"
+    [total]="usersRes.hasValue() ? usersRes.value().total : 0"
+    [count]="usersRes.hasValue() ? usersRes.value().users.length : 0"
+    [hasNext]="usersRes.hasValue() && usersRes.value().next_token != null"
     (prev)="prevPage()"
     (next)="nextPage()"
     (pageSizeChange)="setPageSize($event)"

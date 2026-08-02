@@ -53,9 +53,9 @@
   <app-pager
     [page]="page()"
     [pageSize]="pageSize()"
-    [total]="reportsRes.value()?.total ?? 0"
+    [total]="reportsRes.hasValue() ? reportsRes.value().total : 0"
     [count]="reports().length"
-    [hasNext]="reportsRes.value()?.next_token != null"
+    [hasNext]="reportsRes.hasValue() && reportsRes.value().next_token != null"
     (prev)="prevPage()"
     (next)="nextPage()"
     (pageSizeChange)="setPageSize($event)"

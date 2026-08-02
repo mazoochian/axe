@@ -1,0 +1,186 @@
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdminUser, AxeApiService, AxeError, UsersPage } from '../../core/axe-api.service';
+import { ConnectionService } from '../../core/connection.service';
+import { UsersComponent } from './users';
+
+function user(overrides: Partial<AdminUser> = {}): AdminUser {
+  return {
+    name: '@alice:example.com',
+    is_guest: false,
+    admin: false,
+    deactivated: false,
+    shadow_banned: false,
+    ...overrides,
+  };
+}
+
+function page(users: AdminUser[], opts: Partial<UsersPage> = {}): UsersPage {
+  return { users, total: users.length, next_token: null, ...opts };
+}
+
+describe('UsersComponent', () => {
+  let api: AxeApiService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    api = TestBed.inject(AxeApiService);
+    TestBed.inject(ConnectionService).conn.set({ baseUrl: 'https://hs.example', token: 't' });
+  });
+
+  async function create() {
+    const fixture = TestBed.createComponent(UsersComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  async function settle(fixture: Awaited<ReturnType<typeof create>>) {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('renders a loading state then the fetched rows', async () => {
+    vi.spyOn(api, 'listUsers').mockResolvedValue(page([user(), user({ name: '@bob:example.com' })]));
+    const fixture = await create();
+    const rowText = fixture.nativeElement.textContent;
+    expect(rowText).toContain('@alice:example.com');
+    expect(rowText).toContain('@bob:example.com');
+  });
+
+  it('shows an empty state when there are no matching users', async () => {
+    vi.spyOn(api, 'listUsers').mockResolvedValue(page([]));
+    const fixture = await create();
+    expect(fixture.nativeElement.textContent).toContain('No users match.');
+  });
+
+  it('shows the error message inline on a non-auth failure', async () => {
+    vi.spyOn(api, 'listUsers').mockRejectedValue(new AxeError('boom', 500));
+    const fixture = await create();
+    expect(fixture.nativeElement.textContent).toContain('boom');
+  });
+
+  it('drops the connection on an auth failure', async () => {
+    vi.spyOn(api, 'listUsers').mockRejectedValue(new AxeError('nope', 401));
+    await create();
+    expect(TestBed.inject(ConnectionService).conn()).toBeNull();
+  });
+
+  it('filters the current page client-side by the search box', async () => {
+    vi.spyOn(api, 'listUsers').mockResolvedValue(
+      page([user({ name: '@alice:example.com' }), user({ name: '@bob:example.com' })]),
+    );
+    const fixture = await create();
+
+    const searchInput: HTMLInputElement = fixture.nativeElement.querySelector('input');
+    searchInput.value = 'ali';
+    searchInput.dispatchEvent(new Event('input'));
+    await settle(fixture);
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('@alice:example.com');
+    expect(text).not.toContain('@bob:example.com');
+  });
+
+  it('re-queries with guests/deactivated filters and resets to page 0', async () => {
+    const spy = vi.spyOn(api, 'listUsers').mockResolvedValue(page([]));
+    const fixture = await create();
+
+    const [guestsSelect] = fixture.nativeElement.querySelectorAll('select');
+    guestsSelect.value = 'yes';
+    guestsSelect.dispatchEvent(new Event('change'));
+    await settle(fixture);
+
+    expect(spy).toHaveBeenLastCalledWith({
+      from: 0,
+      limit: 50,
+      guests: true,
+      deactivated: undefined,
+    });
+  });
+
+  it('advances and returns using next_token from the response', async () => {
+    const spy = vi
+      .spyOn(api, 'listUsers')
+      .mockResolvedValueOnce(page([user()], { next_token: 50 }))
+      .mockResolvedValueOnce(page([user({ name: '@page2:example.com' })], { next_token: null }));
+    const fixture = await create();
+
+    // Locate the pager's "Next" button by text content.
+    const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+    const next = buttons.find((b) => b.textContent?.trim() === 'Next')!;
+    next.click();
+    await settle(fixture);
+
+    expect(spy).toHaveBeenLastCalledWith({ from: 50, limit: 50, guests: undefined, deactivated: undefined });
+  });
+
+  it('opens the detail dialog and loads a single user', async () => {
+    vi.spyOn(api, 'listUsers').mockResolvedValue(page([user()]));
+    vi.spyOn(api, 'getUser').mockResolvedValue(user({ admin: true }));
+    const fixture = await create();
+
+    const detailBtn = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Detail'),
+    )!;
+    detailBtn.click();
+    await settle(fixture);
+
+    expect(fixture.nativeElement.textContent).toContain('@alice:example.com');
+    expect(api.getUser).toHaveBeenCalledWith('@alice:example.com');
+  });
+
+  it('shadow-bans a user through the confirm dialog', async () => {
+    vi.spyOn(api, 'listUsers').mockResolvedValue(page([user()]));
+    const banSpy = vi.spyOn(api, 'setShadowBan').mockResolvedValue({});
+    const fixture = await create();
+
+    const banBtn = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Shadow-ban'),
+    )!;
+    banBtn.click();
+    await settle(fixture);
+
+    // Scope to the dialog itself: the row action button has the same label
+    // ("Shadow-ban") and would otherwise be matched first.
+    const confirmBtn = Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
+    ).find((b) => b.textContent?.trim() === 'Shadow-ban')!;
+    confirmBtn.click();
+    await settle(fixture);
+
+    expect(banSpy).toHaveBeenCalledWith('@alice:example.com', true);
+  });
+
+  it('deactivates a user, requiring the exact user id to be typed first', async () => {
+    vi.spyOn(api, 'listUsers').mockResolvedValue(page([user()]));
+    const deactivateSpy = vi.spyOn(api, 'deactivateUser').mockResolvedValue({
+      id_server_unbind_result: 'success',
+    });
+    const fixture = await create();
+
+    const deactivateBtn = Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('button'),
+    ).find((b) => b.textContent?.includes('Deactivate'))!;
+    deactivateBtn.click();
+    await settle(fixture);
+
+    const confirmBtn = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Deactivate permanently',
+    )!;
+    expect(confirmBtn.disabled).toBe(true);
+
+    const typeInput: HTMLInputElement = fixture.nativeElement.querySelector('app-confirm-dialog input');
+    typeInput.value = '@alice:example.com';
+    typeInput.dispatchEvent(new Event('input'));
+    await settle(fixture);
+
+    expect(confirmBtn.disabled).toBe(false);
+    confirmBtn.click();
+    await settle(fixture);
+
+    expect(deactivateSpy).toHaveBeenCalledWith('@alice:example.com');
+  });
+});

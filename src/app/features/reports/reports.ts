@@ -26,11 +26,17 @@ export class ReportsComponent {
     loader: ({ params }) => this.api.listReports(params),
   });
 
-  reports = computed(() =>
-    [...(this.reportsRes.value()?.event_reports ?? [])].sort(
+  // Guarded with hasValue() rather than reading .value() unconditionally:
+  // resource().value() throws while the resource is in an error state, and
+  // this computed is read from the <app-pager> binding below, which sits
+  // outside the isLoading/error/success @if chain in the template — so an
+  // API error here must not throw during change detection.
+  reports = computed(() => {
+    if (!this.reportsRes.hasValue()) return [];
+    return [...this.reportsRes.value().event_reports].sort(
       (a, b) => new Date(b.received_ts).getTime() - new Date(a.received_ts).getTime(),
-    ),
-  );
+    );
+  });
 
   constructor() {
     effect(() => {

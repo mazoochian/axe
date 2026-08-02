@@ -102,9 +102,9 @@
   <app-pager
     [page]="page()"
     [pageSize]="pageSize()"
-    [total]="roomsRes.value()?.total_rooms ?? 0"
-    [count]="roomsRes.value()?.rooms?.length ?? 0"
-    [hasNext]="roomsRes.value()?.next_batch != null"
+    [total]="roomsRes.hasValue() ? roomsRes.value().total_rooms : 0"
+    [count]="roomsRes.hasValue() ? roomsRes.value().rooms.length : 0"
+    [hasNext]="roomsRes.hasValue() && roomsRes.value().next_batch != null"
     (prev)="prevPage()"
     (next)="nextPage()"
     (pageSizeChange)="setPageSize($event)"
