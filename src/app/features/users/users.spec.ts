@@ -39,7 +39,14 @@ describe('UsersComponent', () => {
   async function settle(fixture: Awaited<ReturnType<typeof create>>) {
     fixture.detectChanges();
     await fixture.whenStable();
+    // A component's own async method (deactivate(), toggleBan(), ...) isn't
+    // tracked by Angular's PendingTasks the way resource() loaders are, so
+    // whenStable() can resolve before its .then()/.catch() continuation has
+    // actually run. A macrotask flush guarantees any already-queued
+    // microtask has drained before DOM/service state is inspected.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
+    await fixture.whenStable();
   }
 
   it('renders a loading state then the fetched rows', async () => {
