@@ -4,6 +4,7 @@ import { AdminRoom, AxeApiService } from '../../core/axe-api.service';
 import { AuthErrorHandlerService } from '../../core/auth-error-handler.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog';
+import { DetailDialogComponent } from '../../shared/detail-dialog';
 import { FlagComponent } from '../../shared/flag';
 import { IconComponent } from '../../shared/icon';
 import { PageHeaderComponent } from '../../shared/page-header';
@@ -11,7 +12,15 @@ import { PagerComponent } from '../../shared/pager';
 
 @Component({
   selector: 'app-rooms',
-  imports: [FormsModule, IconComponent, PageHeaderComponent, PagerComponent, FlagComponent, ConfirmDialogComponent],
+  imports: [
+    FormsModule,
+    IconComponent,
+    PageHeaderComponent,
+    PagerComponent,
+    FlagComponent,
+    ConfirmDialogComponent,
+    DetailDialogComponent,
+  ],
   templateUrl: './rooms.html',
 })
 export class RoomsComponent {

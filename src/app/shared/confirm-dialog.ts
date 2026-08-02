@@ -1,6 +1,8 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IconComponent } from './icon';
+
+let nextId = 0;
 
 @Component({
   selector: 'app-confirm-dialog',
@@ -8,14 +10,20 @@ import { IconComponent } from './icon';
   template: `
     @if (open()) {
       <div
+        #overlay
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+        tabindex="-1"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-labelledby]="titleId"
         (click)="cancel()"
+        (keydown.escape)="cancel()"
       >
         <div
           class="animate-in w-full max-w-md rounded-md border border-border bg-popover p-5 text-popover-foreground shadow-lg"
           (click)="$event.stopPropagation()"
         >
-          <h2 class="text-sm font-semibold" [class.text-destructive]="destructive()">
+          <h2 [id]="titleId" class="text-sm font-semibold" [class.text-destructive]="destructive()">
             {{ title() }}
           </h2>
           <div class="mt-2 space-y-2 text-xs text-muted-foreground">
@@ -26,13 +34,13 @@ import { IconComponent } from './icon';
             <div class="mt-4 space-y-1.5">
               <label class="block text-xs text-muted-foreground">
                 Type <span class="mono-id text-foreground">{{ expected }}</span> to confirm
+                <input
+                  [ngModel]="typed()"
+                  (ngModelChange)="typed.set($event)"
+                  spellcheck="false"
+                  class="mt-1.5 block h-8 w-full rounded-sm border border-input bg-background px-2 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+                />
               </label>
-              <input
-                [ngModel]="typed()"
-                (ngModelChange)="typed.set($event)"
-                spellcheck="false"
-                class="h-8 w-full rounded-sm border border-input bg-background px-2 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
-              />
             </div>
           }
 
@@ -78,6 +86,9 @@ export class ConfirmDialogComponent {
   confirmed = output<void>();
 
   typed = signal('');
+  readonly titleId = `confirm-dialog-title-${++nextId}`;
+
+  private overlay = viewChild<ElementRef<HTMLElement>>('overlay');
 
   locked = computed(() => {
     const expected = this.typeToConfirm();
@@ -86,7 +97,13 @@ export class ConfirmDialogComponent {
 
   constructor() {
     effect(() => {
-      if (!this.open()) this.typed.set('');
+      if (!this.open()) {
+        this.typed.set('');
+        return;
+      }
+      // Move focus into the dialog so Escape/Tab work immediately and
+      // screen readers announce it, without adding a full focus-trap.
+      this.overlay()?.nativeElement.focus();
     });
   }
 

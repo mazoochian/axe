@@ -139,4 +139,35 @@ describe('ConfirmDialogComponent', () => {
     const reopenedInput: HTMLInputElement = fixture.nativeElement.querySelector('input');
     expect(reopenedInput.value).toBe('');
   });
+
+  it('has dialog semantics: role, aria-modal, and a label pointing at the title', async () => {
+    const fixture = await create();
+    const overlay: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(overlay).toBeTruthy();
+    expect(overlay.getAttribute('aria-modal')).toBe('true');
+    const title = fixture.nativeElement.querySelector('h2');
+    expect(title.id).toBe(overlay.getAttribute('aria-labelledby'));
+  });
+
+  it('moves focus into the overlay when opened', async () => {
+    const fixture = await create();
+    const overlay: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(document.activeElement).toBe(overlay);
+  });
+
+  it('emits openChange(false) when Escape is pressed', async () => {
+    const fixture = await create();
+    const overlay: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(fixture.componentInstance.onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('the type-to-confirm input is programmatically associated with its label', async () => {
+    const fixture = await create({ typeToConfirm: 'DELETE' });
+    const label: HTMLLabelElement = fixture.nativeElement.querySelector('label');
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+    // Wrapping (rather than a for/id pair) is itself a valid, simpler way
+    // to associate a <label> with its control.
+    expect(label.contains(input)).toBe(true);
+  });
 });

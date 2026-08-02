@@ -14,6 +14,7 @@
       [ngModel]="search()"
       (ngModelChange)="search.set($event)"
       placeholder="Filter this page by user id"
+      aria-label="Filter this page by user id"
       class="h-8 w-64 rounded-sm border border-input bg-background pl-7 pr-2 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
     />
   </div>
@@ -146,37 +147,20 @@
 </div>
 
 @if (detail(); as id) {
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" (click)="detail.set(null)">
-    <div
-      class="animate-in w-full max-w-md rounded-md border border-border bg-popover p-5 text-popover-foreground shadow-lg"
-      (click)="$event.stopPropagation()"
-    >
-      <h2 class="mono-id break-all text-sm font-semibold">{{ id }}</h2>
-      <div class="mt-3">
-        @if (detailRes.isLoading()) {
-          <p class="text-xs text-muted-foreground">Loading…</p>
-        } @else if (detailRes.error(); as err) {
-          <p class="text-xs text-destructive">{{ err.message }}</p>
-        } @else {
-          <dl class="grid grid-cols-2 gap-y-2 text-xs">
-            @for (entry of detailEntries(); track entry[0]) {
-              <dt class="text-muted-foreground">{{ entry[0] }}</dt>
-              <dd class="mono-id break-all">{{ entry[1] }}</dd>
-            }
-          </dl>
+  <app-detail-dialog [title]="id" (close)="detail.set(null)">
+    @if (detailRes.isLoading()) {
+      <p class="text-xs text-muted-foreground">Loading…</p>
+    } @else if (detailRes.error(); as err) {
+      <p class="text-xs text-destructive">{{ err.message }}</p>
+    } @else {
+      <dl class="grid grid-cols-2 gap-y-2 text-xs">
+        @for (entry of detailEntries(); track entry[0]) {
+          <dt class="text-muted-foreground">{{ entry[0] }}</dt>
+          <dd class="mono-id break-all">{{ entry[1] }}</dd>
         }
-      </div>
-      <div class="mt-4 flex justify-end">
-        <button
-          type="button"
-          class="h-8 rounded-sm border border-input px-3 text-xs hover:bg-accent"
-          (click)="detail.set(null)"
-        >
-          Close
-        </button>
-      </div>
-    </div>
-  </div>
+      </dl>
+    }
+  </app-detail-dialog>
 }
 
 <app-confirm-dialog

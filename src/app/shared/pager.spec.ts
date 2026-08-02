@@ -106,4 +106,12 @@ describe('PagerComponent', () => {
     await fixture.whenStable();
     expect(fixture.componentInstance.onPageSizeChange).toHaveBeenCalledWith(100);
   });
+
+  it('the page-size select is wrapped in a label (not just adjacent text)', async () => {
+    const fixture = await create();
+    const label: HTMLLabelElement = fixture.nativeElement.querySelector('label');
+    const select = fixture.nativeElement.querySelector('select');
+    expect(label.contains(select)).toBe(true);
+    expect(label.textContent).toContain('Rows');
+  });
 });

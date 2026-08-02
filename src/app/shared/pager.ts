@@ -10,16 +10,18 @@ import { FormsModule } from '@angular/forms';
     >
       <div>{{ rangeLabel() }} of {{ total() }}</div>
       <div class="flex items-center gap-2">
-        <span>Rows</span>
-        <select
-          [ngModel]="pageSize()"
-          (ngModelChange)="pageSizeChange.emit(+$event)"
-          class="h-7 rounded-sm border border-input bg-background px-1.5 text-xs"
-        >
-          @for (n of sizes; track n) {
-            <option [value]="n">{{ n }}</option>
-          }
-        </select>
+        <label class="flex items-center gap-2">
+          Rows
+          <select
+            [ngModel]="pageSize()"
+            (ngModelChange)="pageSizeChange.emit(+$event)"
+            class="h-7 rounded-sm border border-input bg-background px-1.5 text-xs"
+          >
+            @for (n of sizes; track n) {
+              <option [value]="n">{{ n }}</option>
+            }
+          </select>
+        </label>
         <button
           type="button"
           class="h-7 rounded-sm border border-input px-2 text-xs disabled:opacity-40"

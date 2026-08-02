@@ -4,6 +4,7 @@ import { AdminUser, AxeApiService } from '../../core/axe-api.service';
 import { AuthErrorHandlerService } from '../../core/auth-error-handler.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog';
+import { DetailDialogComponent } from '../../shared/detail-dialog';
 import { FlagComponent } from '../../shared/flag';
 import { IconComponent } from '../../shared/icon';
 import { PageHeaderComponent } from '../../shared/page-header';
@@ -16,7 +17,15 @@ function triToBool(v: TriState): boolean | undefined {
 
 @Component({
   selector: 'app-users',
-  imports: [FormsModule, IconComponent, PageHeaderComponent, PagerComponent, FlagComponent, ConfirmDialogComponent],
+  imports: [
+    FormsModule,
+    IconComponent,
+    PageHeaderComponent,
+    PagerComponent,
+    FlagComponent,
+    ConfirmDialogComponent,
+    DetailDialogComponent,
+  ],
   templateUrl: './users.html',
 })
 export class UsersComponent {
