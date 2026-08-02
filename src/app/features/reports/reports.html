@@ -1,0 +1,63 @@
+<app-page-header
+  title="Event reports"
+  description="Newest first. The admin API has no resolve or dismiss endpoint, so this feed is read-only — act on the identifiers manually."
+>
+  @if (reportsRes.isLoading()) {
+    <app-icon name="loader-2" [size]="16" className="animate-spin text-muted-foreground" />
+  }
+</app-page-header>
+
+<div class="rounded-md border border-border bg-card">
+  <div class="divide-y divide-border">
+    @if (reportsRes.isLoading()) {
+      <p class="p-6 text-center text-xs text-muted-foreground">Loading reports…</p>
+    } @else if (reportsRes.error(); as err) {
+      <p class="p-6 text-center text-xs text-destructive">{{ err.message }}</p>
+    } @else if (reports().length === 0) {
+      <p class="p-6 text-center text-xs text-muted-foreground">No reports.</p>
+    } @else {
+      @for (r of reports(); track r.id) {
+        <article class="p-3">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div class="flex items-baseline gap-2">
+              <span class="mono-id text-muted-foreground">#{{ r.id }}</span>
+              <span class="mono-id text-foreground">{{ r.reporter_id }}</span>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] text-muted-foreground">
+              @if (r.score != null) {
+                <span>score {{ r.score }}</span>
+              }
+              <time [attr.dateTime]="r.received_ts">{{ r.received_ts | date: 'medium' }}</time>
+            </div>
+          </div>
+          <p class="mt-1.5 text-[13px]">
+            @if (r.reason) {
+              {{ r.reason }}
+            } @else {
+              <span class="text-muted-foreground">no reason given</span>
+            }
+          </p>
+          <div class="mt-2 grid gap-1 sm:grid-cols-2">
+            <div class="mono-id break-all text-muted-foreground">
+              room <span class="text-foreground">{{ r.room_id }}</span>
+            </div>
+            <div class="mono-id break-all text-muted-foreground">
+              event <span class="text-foreground">{{ r.event_id }}</span>
+            </div>
+          </div>
+        </article>
+      }
+    }
+  </div>
+
+  <app-pager
+    [page]="page()"
+    [pageSize]="pageSize()"
+    [total]="reportsRes.value()?.total ?? 0"
+    [count]="reports().length"
+    [hasNext]="reportsRes.value()?.next_token != null"
+    (prev)="prevPage()"
+    (next)="nextPage()"
+    (pageSizeChange)="setPageSize($event)"
+  />
+</div>

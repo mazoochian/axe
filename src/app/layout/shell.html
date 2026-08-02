@@ -1,0 +1,71 @@
+@if (!connection.ready()) {
+  <div class="min-h-screen bg-background"></div>
+} @else if (!connection.conn()) {
+  <app-connect />
+} @else {
+  <div class="min-h-screen bg-background text-foreground">
+    <div class="flex min-h-screen">
+      <aside class="hidden w-56 shrink-0 flex-col border-r border-border bg-sidebar md:flex">
+        <div class="flex h-12 items-center gap-2 border-b border-border px-4">
+          <app-icon name="terminal" [size]="16" className="text-primary" />
+          <span class="text-sm font-semibold tracking-tight">Axe</span>
+          <span class="ml-auto text-[10px] uppercase tracking-widest text-muted-foreground">admin</span>
+        </div>
+        <nav class="flex flex-1 flex-col gap-0.5 p-2">
+          @for (item of nav; track item.to) {
+            <a
+              [routerLink]="item.to"
+              routerLinkActive="bg-accent text-accent-foreground font-medium"
+              [routerLinkActiveOptions]="{ exact: item.exact }"
+              class="flex items-center gap-2 rounded-sm px-2.5 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              <app-icon [name]="item.icon" [size]="14" />
+              {{ item.label }}
+            </a>
+          }
+        </nav>
+        <div class="border-t border-border p-3">
+          <p class="mono-id truncate text-muted-foreground" [title]="connection.conn()?.baseUrl">
+            {{ hostLabel() }}
+          </p>
+          <div class="mt-2 flex items-center gap-1">
+            <button
+              type="button"
+              class="flex h-7 flex-1 items-center justify-start gap-1.5 rounded-sm px-2 text-xs text-muted-foreground hover:bg-accent"
+              (click)="disconnect()"
+            >
+              <app-icon name="unplug" [size]="14" /> Disconnect
+            </button>
+            <button
+              type="button"
+              class="flex size-8 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
+              aria-label="Toggle theme"
+              (click)="toggleTheme()"
+            >
+              <app-icon [name]="dark() ? 'moon' : 'sun'" [size]="14" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="flex min-w-0 flex-1 flex-col">
+        <header class="flex h-12 items-center gap-2 overflow-x-auto border-b border-border px-3 md:hidden">
+          @for (item of nav; track item.to) {
+            <a
+              [routerLink]="item.to"
+              routerLinkActive="bg-accent text-accent-foreground"
+              [routerLinkActiveOptions]="{ exact: item.exact }"
+              class="whitespace-nowrap rounded-sm px-2 py-1 text-xs text-muted-foreground"
+            >
+              {{ item.label }}
+            </a>
+          }
+        </header>
+        <main class="min-w-0 flex-1 p-4 md:p-6">
+          <router-outlet />
+        </main>
+      </div>
+    </div>
+  </div>
+}
+<app-toast-host />

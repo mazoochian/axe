@@ -1,0 +1,214 @@
+<app-page-header
+  title="Users"
+  description="Accounts known to this homeserver. Filters map directly to the admin API query parameters."
+/>
+
+<div class="mb-3 flex flex-wrap items-center gap-3">
+  <div class="relative">
+    <app-icon
+      name="search"
+      [size]="14"
+      className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+    />
+    <input
+      [ngModel]="search()"
+      (ngModelChange)="search.set($event)"
+      placeholder="Filter this page by user id"
+      class="h-8 w-64 rounded-sm border border-input bg-background pl-7 pr-2 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+    />
+  </div>
+
+  <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+    guests
+    <select
+      [ngModel]="guests()"
+      (ngModelChange)="guests.set($event); resetToFirstPage()"
+      class="h-8 rounded-sm border border-input bg-background px-2 text-xs text-foreground"
+    >
+      <option value="any">any</option>
+      <option value="yes">yes</option>
+      <option value="no">no</option>
+    </select>
+  </label>
+
+  <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+    deactivated
+    <select
+      [ngModel]="deactivated()"
+      (ngModelChange)="deactivated.set($event); resetToFirstPage()"
+      class="h-8 rounded-sm border border-input bg-background px-2 text-xs text-foreground"
+    >
+      <option value="any">any</option>
+      <option value="yes">yes</option>
+      <option value="no">no</option>
+    </select>
+  </label>
+
+  @if (usersRes.isLoading()) {
+    <app-icon name="loader-2" [size]="14" className="animate-spin text-muted-foreground" />
+  }
+</div>
+
+<div class="rounded-md border border-border bg-card">
+  <table class="w-full text-left text-sm">
+    <thead>
+      <tr class="border-b border-border">
+        <th class="h-9 px-3">
+          <button
+            type="button"
+            class="flex items-center gap-1 text-xs uppercase tracking-wide"
+            (click)="sortAsc.set(!sortAsc())"
+          >
+            User ID <app-icon name="arrow-up-down" [size]="12" />
+          </button>
+        </th>
+        <th class="h-9 px-3 text-xs uppercase tracking-wide">Flags</th>
+        <th class="h-9 w-px px-3 text-right text-xs uppercase tracking-wide">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @if (usersRes.isLoading()) {
+        <tr>
+          <td colspan="3" class="py-8 text-center text-xs text-muted-foreground">Loading users…</td>
+        </tr>
+      } @else if (usersRes.error(); as err) {
+        <tr>
+          <td colspan="3" class="py-8 text-center text-xs text-destructive">{{ err.message }}</td>
+        </tr>
+      } @else if (rows().length === 0) {
+        <tr>
+          <td colspan="3" class="py-8 text-center text-xs text-muted-foreground">No users match.</td>
+        </tr>
+      } @else {
+        @for (u of rows(); track u.name) {
+          <tr class="border-b border-border last:border-0">
+            <td class="mono-id py-1.5 px-3">{{ u.name }}</td>
+            <td class="py-1.5 px-3">
+              <div class="flex flex-wrap gap-1">
+                @if (u.admin) {
+                  <app-flag label="admin" tone="warn" />
+                }
+                @if (u.is_guest) {
+                  <app-flag label="guest" tone="muted" />
+                }
+                @if (u.shadow_banned) {
+                  <app-flag label="shadow-banned" tone="danger" />
+                }
+                @if (u.deactivated) {
+                  <app-flag label="deactivated" tone="danger" />
+                }
+                @if (!u.admin && !u.is_guest && !u.shadow_banned && !u.deactivated) {
+                  <app-flag label="active" tone="ok" />
+                }
+              </div>
+            </td>
+            <td class="whitespace-nowrap py-1.5 px-3 text-right">
+              <button
+                type="button"
+                class="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs hover:bg-accent"
+                (click)="detail.set(u.name)"
+              >
+                <app-icon name="eye" [size]="14" /> Detail
+              </button>
+              <button
+                type="button"
+                class="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs hover:bg-accent"
+                (click)="confirmBan.set(u)"
+              >
+                <app-icon name="eye-off" [size]="14" />
+                {{ u.shadow_banned ? 'Unban' : 'Shadow-ban' }}
+              </button>
+              <button
+                type="button"
+                class="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs text-destructive hover:bg-destructive/10 disabled:opacity-40"
+                [disabled]="u.deactivated"
+                (click)="confirmDeactivate.set(u)"
+              >
+                <app-icon name="user-x" [size]="14" /> Deactivate
+              </button>
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+
+  <app-pager
+    [page]="page()"
+    [pageSize]="pageSize()"
+    [total]="usersRes.value()?.total ?? 0"
+    [count]="usersRes.value()?.users?.length ?? 0"
+    [hasNext]="usersRes.value()?.next_token != null"
+    (prev)="prevPage()"
+    (next)="nextPage()"
+    (pageSizeChange)="setPageSize($event)"
+  />
+</div>
+
+@if (detail(); as id) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" (click)="detail.set(null)">
+    <div
+      class="animate-in w-full max-w-md rounded-md border border-border bg-popover p-5 text-popover-foreground shadow-lg"
+      (click)="$event.stopPropagation()"
+    >
+      <h2 class="mono-id break-all text-sm font-semibold">{{ id }}</h2>
+      <div class="mt-3">
+        @if (detailRes.isLoading()) {
+          <p class="text-xs text-muted-foreground">Loading…</p>
+        } @else if (detailRes.error(); as err) {
+          <p class="text-xs text-destructive">{{ err.message }}</p>
+        } @else {
+          <dl class="grid grid-cols-2 gap-y-2 text-xs">
+            @for (entry of detailEntries(); track entry[0]) {
+              <dt class="text-muted-foreground">{{ entry[0] }}</dt>
+              <dd class="mono-id break-all">{{ entry[1] }}</dd>
+            }
+          </dl>
+        }
+      </div>
+      <div class="mt-4 flex justify-end">
+        <button
+          type="button"
+          class="h-8 rounded-sm border border-input px-3 text-xs hover:bg-accent"
+          (click)="detail.set(null)"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-dialog
+  [open]="!!confirmBan()"
+  [title]="confirmBan()?.shadow_banned ? 'Lift shadow ban?' : 'Shadow-ban user?'"
+  [confirmLabel]="confirmBan()?.shadow_banned ? 'Lift ban' : 'Shadow-ban'"
+  [busy]="banBusy()"
+  (openChange)="confirmBan.set(null)"
+  (confirmed)="toggleBan()"
+>
+  <p class="mono-id text-foreground">{{ confirmBan()?.name }}</p>
+  <p>
+    {{
+      confirmBan()?.shadow_banned
+        ? 'Their messages will be delivered normally again.'
+        : 'Their messages will silently go nowhere. The account is never told.'
+    }}
+  </p>
+</app-confirm-dialog>
+
+<app-confirm-dialog
+  [open]="!!confirmDeactivate()"
+  title="Deactivate account?"
+  confirmLabel="Deactivate permanently"
+  [destructive]="true"
+  [busy]="deactivateBusy()"
+  [typeToConfirm]="confirmDeactivate()?.name ?? ''"
+  (openChange)="confirmDeactivate.set(null)"
+  (confirmed)="deactivate()"
+>
+  <p>
+    This is irreversible. The account is logged out everywhere, its identifiers are unbound and it
+    can never be used again.
+  </p>
+</app-confirm-dialog>

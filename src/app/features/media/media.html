@@ -1,0 +1,70 @@
+<app-page-header
+  title="Media quarantine"
+  description="There is no endpoint to browse media, so look items up manually. Quarantined media returns 404 for everyone."
+/>
+
+<div class="max-w-xl space-y-4 rounded-md border border-border bg-card p-5">
+  <div class="space-y-1.5">
+    <label for="server" class="text-xs uppercase tracking-wide text-muted-foreground">Server name</label>
+    <input
+      id="server"
+      [ngModel]="serverName()"
+      (ngModelChange)="serverName.set($event)"
+      placeholder="example.com"
+      spellcheck="false"
+      class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+    />
+  </div>
+  <div class="space-y-1.5">
+    <label for="media" class="text-xs uppercase tracking-wide text-muted-foreground">Media ID</label>
+    <input
+      id="media"
+      [ngModel]="mediaId()"
+      (ngModelChange)="mediaId.set($event)"
+      placeholder="AbCdEfGhIjKlMnOp"
+      spellcheck="false"
+      class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+    />
+    <p class="text-[11px] text-muted-foreground">
+      From an mxc:// URI: mxc://&lt;server name&gt;/&lt;media id&gt;
+    </p>
+  </div>
+
+  <div class="flex gap-2 pt-1">
+    <button
+      type="button"
+      [disabled]="!serverName().trim() || !mediaId().trim() || busy()"
+      class="inline-flex h-9 items-center gap-1.5 rounded-sm bg-destructive px-3 text-xs font-medium text-white hover:bg-destructive/90 disabled:opacity-50"
+      (click)="pending.set(true)"
+    >
+      <app-icon name="shield-alert" [size]="16" /> Quarantine
+    </button>
+    <button
+      type="button"
+      [disabled]="!serverName().trim() || !mediaId().trim() || busy()"
+      class="inline-flex h-9 items-center gap-1.5 rounded-sm border border-input px-3 text-xs font-medium hover:bg-accent disabled:opacity-50"
+      (click)="pending.set(false)"
+    >
+      <app-icon name="shield-check" [size]="16" /> Release
+    </button>
+  </div>
+</div>
+
+<app-confirm-dialog
+  [open]="pending() !== null"
+  [title]="pending() ? 'Quarantine this media?' : 'Release this media?'"
+  [confirmLabel]="pending() ? 'Quarantine' : 'Release'"
+  [destructive]="!!pending()"
+  [busy]="busy()"
+  (openChange)="pending.set(null)"
+  (confirmed)="submit()"
+>
+  <p class="mono-id break-all text-foreground">mxc://{{ serverName().trim() }}/{{ mediaId().trim() }}</p>
+  <p>
+    {{
+      pending()
+        ? 'The file will 404 for every user until it is released.'
+        : 'The file becomes downloadable again for everyone.'
+    }}
+  </p>
+</app-confirm-dialog>

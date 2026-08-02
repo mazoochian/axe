@@ -1,0 +1,49 @@
+<app-page-header
+  title="Server notices"
+  description="Pushes a system message into the recipient's server notices room. They see it as coming from the homeserver."
+/>
+
+<div class="max-w-xl space-y-4 rounded-md border border-border bg-card p-5">
+  <div class="space-y-1.5">
+    <label for="userId" class="text-xs uppercase tracking-wide text-muted-foreground">Recipient user ID</label>
+    <input
+      id="userId"
+      [ngModel]="userId()"
+      (ngModelChange)="userId.set($event)"
+      placeholder="@alice:example.com"
+      spellcheck="false"
+      class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+    />
+  </div>
+  <div class="space-y-1.5">
+    <label for="message" class="text-xs uppercase tracking-wide text-muted-foreground">Message</label>
+    <textarea
+      id="message"
+      [ngModel]="message()"
+      (ngModelChange)="message.set($event)"
+      rows="6"
+      placeholder="Your account will be suspended in 24 hours…"
+      class="w-full rounded-sm border border-input bg-background px-2.5 py-2 text-[13px] text-foreground outline-none focus:ring-1 focus:ring-ring"
+    ></textarea>
+  </div>
+  <button
+    type="button"
+    [disabled]="!valid() || busy()"
+    class="inline-flex h-9 items-center gap-1.5 rounded-sm bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+    (click)="confirm.set(true)"
+  >
+    <app-icon name="send" [size]="16" /> Send notice
+  </button>
+</div>
+
+<app-confirm-dialog
+  [open]="confirm()"
+  title="Send server notice?"
+  confirmLabel="Send"
+  [busy]="busy()"
+  (openChange)="confirm.set(false)"
+  (confirmed)="send()"
+>
+  <p class="mono-id text-foreground">{{ userId().trim() }}</p>
+  <p class="whitespace-pre-wrap border-l-2 border-border pl-2">{{ message().trim() }}</p>
+</app-confirm-dialog>
