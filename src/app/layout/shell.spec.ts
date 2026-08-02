@@ -5,10 +5,19 @@ import { AxeApiService } from '../core/axe-api.service';
 import { ConnectionService } from '../core/connection.service';
 import { ShellComponent } from './shell';
 
+/** ThemeService reads matchMedia during its afterNextRender hook; jsdom's
+ * matchMedia is unreliable across environments, so stub it deterministically
+ * (see theme.service.spec.ts for the same pattern). */
+function mockMatchMedia(matches: boolean) {
+  window.matchMedia = () =>
+    ({ matches, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList;
+}
+
 describe('ShellComponent', () => {
   beforeEach(() => {
     window.localStorage.clear();
     document.documentElement.classList.remove('dark');
+    mockMatchMedia(true);
   });
 
   afterEach(() => {
@@ -63,18 +72,38 @@ describe('ShellComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('https://matrix.example.com');
   });
 
-  it('defaults to dark mode and toggles/persists the theme', async () => {
+  it('defaults to the system theme and shows a matching icon', async () => {
     seedConnection('https://matrix.example.com', 't');
     setup();
     const fixture = await create();
+    // matchMedia is stubbed to prefer dark, and the default preference is
+    // 'system', so the dark class should be applied either way.
     expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(fixture.nativeElement.querySelector('[aria-label^="Theme: System"]')).not.toBeNull();
+  });
 
-    fixture.componentInstance.toggleTheme();
+  it('cycles theme preference system -> light -> dark -> system on click, persisting each step', async () => {
+    seedConnection('https://matrix.example.com', 't');
+    setup();
+    const fixture = await create();
+    const themeBtn: HTMLButtonElement = fixture.nativeElement.querySelector('[aria-label^="Theme:"]');
+
+    themeBtn.click();
     fixture.detectChanges();
     await fixture.whenStable();
-
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(window.localStorage.getItem('axe.theme')).toBe('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    themeBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(window.localStorage.getItem('axe.theme')).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    themeBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(window.localStorage.getItem('axe.theme')).toBe('system');
   });
 
   it('respects a persisted light theme on load', async () => {

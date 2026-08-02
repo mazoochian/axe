@@ -1,7 +1,7 @@
-import { Component, PLATFORM_ID, afterNextRender, computed, inject, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ConnectionService } from '../core/connection.service';
+import { ThemeService, type ThemePreference } from '../core/theme.service';
 import { IconComponent } from '../shared/icon';
 import { ToastHostComponent } from '../shared/toast-host';
 import { ConnectComponent } from '../features/connect/connect';
@@ -13,7 +13,16 @@ const NAV = [
   { to: '/reports', label: 'Reports', icon: 'flag', exact: false },
   { to: '/media', label: 'Media quarantine', icon: 'shield-alert', exact: false },
   { to: '/notices', label: 'Server notices', icon: 'megaphone', exact: false },
+  { to: '/settings', label: 'Settings', icon: 'settings', exact: false },
 ] as const;
+
+const THEME_CYCLE: ThemePreference[] = ['system', 'light', 'dark'];
+const THEME_ICON: Record<ThemePreference, string> = { system: 'monitor', light: 'sun', dark: 'moon' };
+const THEME_LABEL: Record<ThemePreference, string> = {
+  system: 'Theme: System — click to switch to Light',
+  light: 'Theme: Light — click to switch to Dark',
+  dark: 'Theme: Dark — click to switch to System',
+};
 
 @Component({
   selector: 'app-shell',
@@ -22,29 +31,17 @@ const NAV = [
 })
 export class ShellComponent {
   connection = inject(ConnectionService);
+  private theme = inject(ThemeService);
   nav = NAV;
-
-  private isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-  dark = signal(true);
 
   hostLabel = computed(() => this.connection.conn()?.baseUrl.replace(/^https?:\/\//, '') ?? '');
 
-  constructor() {
-    if (this.isBrowser) {
-      afterNextRender(() => {
-        const stored = window.localStorage.getItem('axe.theme');
-        const isDark = stored !== 'light';
-        this.dark.set(isDark);
-        document.documentElement.classList.toggle('dark', isDark);
-      });
-    }
-  }
+  themeIcon = computed(() => THEME_ICON[this.theme.preference()]);
+  themeLabel = computed(() => THEME_LABEL[this.theme.preference()]);
 
-  toggleTheme() {
-    const next = !this.dark();
-    this.dark.set(next);
-    document.documentElement.classList.toggle('dark', next);
-    window.localStorage.setItem('axe.theme', next ? 'dark' : 'light');
+  cycleTheme() {
+    const idx = THEME_CYCLE.indexOf(this.theme.preference());
+    this.theme.setPreference(THEME_CYCLE[(idx + 1) % THEME_CYCLE.length]);
   }
 
   disconnect() {

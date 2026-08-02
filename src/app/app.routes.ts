@@ -37,6 +37,11 @@ export const routes: Routes = [
         title: 'Server notices — Axe admin',
       },
       {
+        path: 'settings',
+        loadComponent: () => import('./features/settings/settings').then((m) => m.SettingsComponent),
+        title: 'Settings — Axe admin',
+      },
+      {
         path: '**',
         loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFoundComponent),
         title: 'Page not found — Axe admin',

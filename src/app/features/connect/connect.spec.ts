@@ -100,4 +100,93 @@ describe('ConnectComponent', () => {
     await fixture.whenStable();
     expect(button.disabled).toBe(false);
   });
+
+  describe('remembering a connection', () => {
+    it('saves a profile on successful connect when "remember" is checked', async () => {
+      const fixture = await create();
+      vi.spyOn(api, 'listUsers').mockResolvedValue({ users: [], total: 0, next_token: null });
+      fillForm(fixture, 'https://matrix.example.com', 'tok');
+
+      const rememberBox: HTMLInputElement = fixture.nativeElement.querySelector('input[name="remember"]');
+      rememberBox.checked = true;
+      rememberBox.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const labelInput: HTMLInputElement = fixture.nativeElement.querySelector(
+        'input[name="rememberLabel"]',
+      );
+      labelInput.value = 'Prod';
+      labelInput.dispatchEvent(new Event('input'));
+
+      await submit(fixture);
+
+      expect(connection.profiles()).toEqual([
+        expect.objectContaining({ label: 'Prod', baseUrl: 'https://matrix.example.com', token: 'tok' }),
+      ]);
+    });
+
+    it('does not save a profile when "remember" is left unchecked', async () => {
+      const fixture = await create();
+      vi.spyOn(api, 'listUsers').mockResolvedValue({ users: [], total: 0, next_token: null });
+      fillForm(fixture, 'https://matrix.example.com', 'tok');
+      await submit(fixture);
+
+      expect(connection.profiles()).toEqual([]);
+    });
+  });
+
+  describe('saved homeservers quick-connect', () => {
+    it('lists saved profiles above the form', async () => {
+      connection.saveProfile('Prod', { baseUrl: 'https://matrix.example.com', token: 'tok' });
+      const fixture = await create();
+      expect(fixture.nativeElement.textContent).toContain('Prod');
+      expect(fixture.nativeElement.textContent).toContain('https://matrix.example.com');
+    });
+
+    it('re-probes and connects when a saved profile\'s Connect button is clicked', async () => {
+      const spy = vi.spyOn(api, 'listUsers').mockResolvedValue({ users: [], total: 0, next_token: null });
+      connection.saveProfile('Prod', { baseUrl: 'https://matrix.example.com', token: 'tok' });
+      const fixture = await create();
+
+      const connectBtn = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Connect',
+      )!;
+      await fixture.componentInstance.connectSaved(connection.profiles()[0]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(spy).toHaveBeenCalledWith(
+        { limit: 1 },
+        { baseUrl: 'https://matrix.example.com', token: 'tok' },
+      );
+      expect(connection.conn()).toEqual({ baseUrl: 'https://matrix.example.com', token: 'tok' });
+      void connectBtn;
+    });
+
+    it('shows an inline error and does not connect if the saved token no longer validates', async () => {
+      vi.spyOn(api, 'listUsers').mockRejectedValue(new AxeError('revoked', 401));
+      connection.saveProfile('Prod', { baseUrl: 'https://matrix.example.com', token: 'stale' });
+      const fixture = await create();
+
+      await fixture.componentInstance.connectSaved(connection.profiles()[0]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(connection.conn()).toBeNull();
+      expect(fixture.nativeElement.textContent).toContain('revoked');
+    });
+
+    it('removes a saved profile from the list', async () => {
+      const saved = connection.saveProfile('Prod', { baseUrl: 'https://matrix.example.com', token: 'tok' });
+      const fixture = await create();
+
+      fixture.componentInstance.removeSaved(saved.id);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(connection.profiles()).toEqual([]);
+      expect(fixture.nativeElement.textContent).not.toContain('Prod');
+    });
+  });
 });

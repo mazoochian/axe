@@ -1,0 +1,177 @@
+<app-page-header title="Settings" description="Appearance and saved homeserver connections. Everything here lives only in this browser." />
+
+<div class="max-w-2xl space-y-6">
+  <section class="rounded-md border border-border bg-card p-5">
+    <h2 class="text-xs uppercase tracking-wide text-muted-foreground">Appearance</h2>
+    <div class="mt-3 inline-flex rounded-sm border border-input p-0.5">
+      @for (opt of themeOptions; track opt.value) {
+        <button
+          type="button"
+          class="inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-xs font-medium transition-colors"
+          [class]="
+            themePreference() === opt.value
+              ? 'bg-primary text-primary-foreground'
+              : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+          "
+          (click)="setTheme(opt.value)"
+        >
+          <app-icon [name]="opt.icon" [size]="14" />
+          {{ opt.label }}
+        </button>
+      }
+    </div>
+    <p class="mt-2 text-[11px] text-muted-foreground">
+      "System" follows your OS/browser color scheme and updates live if it changes.
+    </p>
+  </section>
+
+  <section class="rounded-md border border-border bg-card p-5">
+    <h2 class="text-xs uppercase tracking-wide text-muted-foreground">Current connection</h2>
+    @if (activeConn(); as conn) {
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p class="mono-id break-all text-foreground">{{ conn.baseUrl }}</p>
+        @if (activeIsSaved()) {
+          <span class="text-[11px] text-muted-foreground">Saved below</span>
+        } @else {
+          <button
+            type="button"
+            class="inline-flex h-7 items-center gap-1.5 rounded-sm border border-input px-2.5 text-xs hover:bg-accent"
+            (click)="saveCurrentConnection()"
+          >
+            <app-icon name="plus" [size]="12" /> Save this connection
+          </button>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="rounded-md border border-border bg-card p-5">
+    <h2 class="text-xs uppercase tracking-wide text-muted-foreground">Saved homeservers</h2>
+    <p class="mt-1 text-[11px] text-muted-foreground">
+      Switching re-validates the saved token before using it — a saved credential that was revoked
+      or demoted won't silently take over the session.
+    </p>
+
+    @if (switchError()) {
+      <p class="mt-3 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        {{ switchError() }}
+      </p>
+    }
+
+    @if (profiles().length === 0) {
+      <p class="mt-3 text-xs text-muted-foreground">No saved homeservers yet.</p>
+    } @else {
+      <ul class="mt-3 divide-y divide-border rounded-sm border border-border">
+        @for (p of profiles(); track p.id) {
+          <li class="flex flex-wrap items-center justify-between gap-2 p-2.5">
+            <div class="min-w-0">
+              <p class="truncate text-[13px] font-medium">{{ p.label }}</p>
+              <p class="mono-id truncate text-muted-foreground">{{ p.baseUrl }}</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-1.5">
+              @if (activeConn()?.baseUrl === p.baseUrl && activeConn()?.token === p.token) {
+                <span
+                  class="inline-flex items-center rounded-sm border border-border bg-secondary px-1.5 py-0 text-[10px] uppercase tracking-wide text-secondary-foreground"
+                  >active</span
+                >
+              } @else {
+                <button
+                  type="button"
+                  class="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs hover:bg-accent disabled:opacity-40"
+                  [disabled]="switchBusyId() === p.id"
+                  (click)="switchTo(p)"
+                >
+                  @if (switchBusyId() === p.id) {
+                    <app-icon name="loader-2" [size]="12" className="animate-spin" />
+                  }
+                  Connect
+                </button>
+              }
+              <button
+                type="button"
+                class="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs text-destructive hover:bg-destructive/10"
+                (click)="confirmRemove.set(p)"
+              >
+                <app-icon name="trash-2" [size]="12" /> Remove
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+
+    <form (submit)="addProfile($event)" class="mt-4 space-y-3 border-t border-border pt-4">
+      <p class="text-xs uppercase tracking-wide text-muted-foreground">Add a homeserver</p>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <label for="newLabel" class="text-[11px] text-muted-foreground">Label (optional)</label>
+          <input
+            id="newLabel"
+            [ngModel]="newLabel()"
+            (ngModelChange)="newLabel.set($event)"
+            name="newLabel"
+            placeholder="Staging"
+            class="h-9 w-full rounded-sm border border-input bg-background px-2.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+          />
+        </div>
+        <div class="space-y-1.5">
+          <label for="newBaseUrl" class="text-[11px] text-muted-foreground">Base URL</label>
+          <input
+            id="newBaseUrl"
+            [ngModel]="newBaseUrl()"
+            (ngModelChange)="newBaseUrl.set($event)"
+            name="newBaseUrl"
+            required
+            spellcheck="false"
+            placeholder="https://matrix.example.com"
+            class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+          />
+        </div>
+      </div>
+      <div class="space-y-1.5">
+        <label for="newToken" class="text-[11px] text-muted-foreground">Admin access token</label>
+        <input
+          id="newToken"
+          [ngModel]="newToken()"
+          (ngModelChange)="newToken.set($event)"
+          name="newToken"
+          required
+          spellcheck="false"
+          placeholder="syt_..."
+          class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+        />
+      </div>
+
+      @if (addError()) {
+        <p class="rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {{ addError() }}
+        </p>
+      }
+
+      <button
+        type="submit"
+        [disabled]="addBusy() || !newBaseUrl().trim() || !newToken().trim()"
+        class="inline-flex h-9 items-center gap-1.5 rounded-sm bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+      >
+        @if (addBusy()) {
+          <app-icon name="loader-2" [size]="14" className="animate-spin" />
+        }
+        <app-icon name="server" [size]="14" />
+        {{ addBusy() ? 'Validating…' : 'Save homeserver' }}
+      </button>
+    </form>
+  </section>
+</div>
+
+<app-confirm-dialog
+  [open]="!!confirmRemove()"
+  title="Remove saved homeserver?"
+  confirmLabel="Remove"
+  [destructive]="true"
+  [busy]="removeBusy()"
+  (openChange)="confirmRemove.set(null)"
+  (confirmed)="removeProfile()"
+>
+  <p class="mono-id text-foreground">{{ confirmRemove()?.label }}</p>
+  <p>This only removes it from this browser. It does not affect the homeserver or your account.</p>
+</app-confirm-dialog>

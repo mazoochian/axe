@@ -6,6 +6,41 @@
       <span class="mono-id text-muted-foreground">/ axon admin</span>
     </div>
 
+    @if (profiles().length > 0) {
+      <div class="mb-4 space-y-1.5 rounded-md border border-border bg-card p-3">
+        <p class="px-1 text-[11px] uppercase tracking-wide text-muted-foreground">Saved homeservers</p>
+        @for (p of profiles(); track p.id) {
+          <div class="flex items-center justify-between gap-2 rounded-sm px-1 py-1">
+            <div class="min-w-0">
+              <p class="truncate text-[13px] font-medium">{{ p.label }}</p>
+              <p class="mono-id truncate text-muted-foreground">{{ p.baseUrl }}</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                class="inline-flex h-7 items-center gap-1 rounded-sm border border-input px-2 text-xs hover:bg-accent disabled:opacity-40"
+                [disabled]="busy() || savedBusyId() === p.id"
+                (click)="connectSaved(p)"
+              >
+                @if (savedBusyId() === p.id) {
+                  <app-icon name="loader-2" [size]="12" className="animate-spin" />
+                }
+                Connect
+              </button>
+              <button
+                type="button"
+                class="flex size-7 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-destructive"
+                aria-label="Remove saved homeserver"
+                (click)="removeSaved(p.id)"
+              >
+                <app-icon name="trash-2" [size]="12" />
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
     <form (submit)="onSubmit($event)" class="space-y-4 rounded-md border border-border bg-card p-5">
       <div class="space-y-1.5">
         <label for="baseUrl" class="text-xs uppercase tracking-wide text-muted-foreground">
@@ -40,6 +75,28 @@
         <p class="text-[11px] text-muted-foreground">
           Stored in this browser's local storage and sent as a bearer token.
         </p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="flex items-center gap-2 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            [ngModel]="remember()"
+            (ngModelChange)="remember.set($event)"
+            name="remember"
+            class="size-3.5 rounded-sm border-input"
+          />
+          Remember this homeserver
+        </label>
+        @if (remember()) {
+          <input
+            [ngModel]="rememberLabel()"
+            (ngModelChange)="rememberLabel.set($event)"
+            name="rememberLabel"
+            placeholder="Label (optional)"
+            class="h-8 w-full rounded-sm border border-input bg-background px-2.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+          />
+        }
       </div>
 
       @if (error()) {

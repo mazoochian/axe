@@ -39,10 +39,11 @@
             <button
               type="button"
               class="flex size-8 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
-              aria-label="Toggle theme"
-              (click)="toggleTheme()"
+              [attr.aria-label]="themeLabel()"
+              [title]="themeLabel()"
+              (click)="cycleTheme()"
             >
-              <app-icon [name]="dark() ? 'moon' : 'sun'" [size]="14" />
+              <app-icon [name]="themeIcon()" [size]="14" />
             </button>
           </div>
         </div>
