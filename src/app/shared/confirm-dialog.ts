@@ -47,7 +47,8 @@ let nextId = 0;
           <div class="mt-5 flex justify-end gap-2">
             <button
               type="button"
-              class="h-8 rounded-sm border border-input px-3 text-xs hover:bg-accent"
+              class="h-8 rounded-sm border border-input px-3 text-xs hover:bg-accent disabled:opacity-50"
+              [disabled]="busy()"
               (click)="cancel()"
             >
               Cancel
@@ -108,6 +109,12 @@ export class ConfirmDialogComponent {
   }
 
   cancel() {
+    // Matches the Confirm button's disabled-while-busy treatment: once a
+    // request is in flight, closing the dialog (Cancel, Escape, or a
+    // backdrop click) would hide it while the action keeps running
+    // unattended in the background, which reads as "I cancelled that" even
+    // though it didn't actually stop anything.
+    if (this.busy()) return;
     this.openChange.emit(false);
   }
 }

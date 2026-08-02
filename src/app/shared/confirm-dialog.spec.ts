@@ -122,6 +122,28 @@ describe('ConfirmDialogComponent', () => {
     expect(confirmBtn.disabled).toBe(true);
   });
 
+  it('disables cancel while busy, and clicking it does not emit openChange', async () => {
+    const fixture = await create({ busy: true });
+    const cancelBtn: HTMLButtonElement = fixture.nativeElement.querySelectorAll('button')[0];
+    expect(cancelBtn.disabled).toBe(true);
+    cancelBtn.click();
+    expect(fixture.componentInstance.onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores a backdrop click while busy', async () => {
+    const fixture = await create({ busy: true });
+    const overlay: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+    overlay.click();
+    expect(fixture.componentInstance.onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores Escape while busy', async () => {
+    const fixture = await create({ busy: true });
+    const overlay: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+    overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(fixture.componentInstance.onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('resets the typed confirmation text once closed', async () => {
     const fixture = await create({ typeToConfirm: 'DELETE' });
     const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
