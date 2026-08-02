@@ -115,13 +115,16 @@ describe('SettingsComponent', () => {
       void saved;
     });
 
-    it('shows an inline error and does not switch if the saved token no longer validates', async () => {
+    it('shows an inline error and leaves the current (unrelated) connection intact if a saved token no longer validates', async () => {
+      // The listUsers rejection here describes the *candidate* profile
+      // being switched to (401), not the currently active connection —
+      // switchTo() must NOT route this through AuthErrorHandlerService,
+      // which would otherwise disconnect the unrelated, still-good active
+      // session just because a different saved credential turned out to
+      // be stale. Was a real bug here: an earlier version of this test
+      // asserted connection.conn() went null, i.e. it pinned the buggy
+      // behavior instead of catching it.
       vi.spyOn(api, 'listUsers').mockRejectedValue(new AxeError('revoked', 401));
-      // The listUsers rejection here is for the *profile being switched to*
-      // (401, not the auth-drop-connection path for the currently active
-      // connection) — AuthErrorHandlerService still treats 401/403 as an
-      // auth failure and would otherwise drop the (unrelated) active
-      // connection, so assert that does NOT happen.
       connection.saveProfile('Staging', { baseUrl: 'https://staging.example', token: 'bad' });
       const fixture = await create();
 
@@ -131,7 +134,7 @@ describe('SettingsComponent', () => {
       connectBtn.click();
       await settle(fixture);
 
-      expect(connection.conn()).toBeNull();
+      expect(connection.conn()).toEqual({ baseUrl: 'https://hs.example', token: 't' });
       expect(fixture.nativeElement.textContent).toContain('revoked');
     });
 

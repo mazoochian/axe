@@ -1,7 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AxeApiService, AxeError, normalizeBaseUrl } from '../../core/axe-api.service';
-import { AuthErrorHandlerService } from '../../core/auth-error-handler.service';
 import { ConnectionService, type HomeserverProfile } from '../../core/connection.service';
 import { ThemeService, type ThemePreference } from '../../core/theme.service';
 import { ToastService } from '../../core/toast.service';
@@ -22,7 +21,6 @@ const THEME_OPTIONS: { value: ThemePreference; label: string; icon: string }[] =
 })
 export class SettingsComponent {
   private api = inject(AxeApiService);
-  private authError = inject(AuthErrorHandlerService);
   private toast = inject(ToastService);
   private theme = inject(ThemeService);
   connection = inject(ConnectionService);
@@ -99,9 +97,12 @@ export class SettingsComponent {
       this.connection.connectToProfile(profile.id);
       this.toast.success(`Switched to ${profile.label}`);
     } catch (err) {
-      if (!this.authError.handle(err)) {
-        this.switchError.set(err instanceof AxeError ? err.message : 'Could not reach that homeserver.');
-      }
+      // Deliberately NOT AuthErrorHandlerService here: a 401/403 on this
+      // probe describes the *candidate* profile's token, not the currently
+      // active connection. Routing it through authError.handle() would
+      // disconnect an unrelated, still-good session just because a
+      // different saved credential turned out to be stale.
+      this.switchError.set(err instanceof AxeError ? err.message : 'Could not reach that homeserver.');
     } finally {
       this.switchBusyId.set(null);
     }
