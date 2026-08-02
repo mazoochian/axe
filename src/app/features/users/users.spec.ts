@@ -69,6 +69,46 @@ describe('UsersComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('boom');
   });
 
+  it('blanks the table to "Loading users…" while a filter change re-fetches, then shows the new rows', async () => {
+    // Documents real (if slightly unfortunate) resource() behavior: it only
+    // reuses the previous stream across a reload when the new params object
+    // is reference-equal (===) to the old one (see ResourceImpl.state's
+    // linkedSignal in @angular/core/.../resource.ts). Since `params` here
+    // is rebuilt as a fresh object literal on every change, hasValue()
+    // reliably goes false during any filter/pagination-triggered reload —
+    // so guarding the loading branch with `&& !usersRes.hasValue()` would
+    // be a no-op, not a "keep the stale rows visible" fix. Avoiding that
+    // flicker for real would need a separate last-good-value signal; not
+    // done here as a quick template tweak doesn't achieve it.
+    const spy = vi.spyOn(api, 'listUsers').mockResolvedValue(page([user()]));
+    const fixture = await create();
+    expect(fixture.nativeElement.textContent).toContain('@alice:example.com');
+
+    let resolveReload!: (v: UsersPage) => void;
+    spy.mockReturnValue(
+      new Promise((resolve) => {
+        resolveReload = resolve;
+      }),
+    );
+    const [guestsSelect] = fixture.nativeElement.querySelectorAll('select');
+    guestsSelect.value = 'yes';
+    guestsSelect.dispatchEvent(new Event('change'));
+    // Not whenStable() here: the reload's pending resource load *is*
+    // tracked by Angular's PendingTasks (unlike a plain component method),
+    // so whenStable() would hang until resolveReload() is called below. A
+    // bounded flush is enough to observe the mid-flight loading state.
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Loading users…');
+    expect(fixture.nativeElement.textContent).not.toContain('@alice:example.com');
+
+    resolveReload(page([user({ name: '@guest:example.com', is_guest: true })]));
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).toContain('@guest:example.com');
+  });
+
   it('drops the connection on an auth failure', async () => {
     vi.spyOn(api, 'listUsers').mockRejectedValue(new AxeError('nope', 401));
     await create();
