@@ -230,4 +230,167 @@ describe('UsersComponent', () => {
 
     expect(deactivateSpy).toHaveBeenCalledWith('@alice:example.com');
   });
+
+  describe('bulk actions', () => {
+    const THREE = [
+      user({ name: '@a:example.com' }),
+      user({ name: '@b:example.com' }),
+      user({ name: '@c:example.com' }),
+    ];
+
+    it('select-all ticks every visible row, and clears on a second press', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE));
+      const fixture = await create();
+      const c = fixture.componentInstance;
+
+      c.toggleSelectAll();
+      await settle(fixture);
+      expect(c.selectedCount()).toBe(3);
+      expect(c.allSelected()).toBe(true);
+
+      c.toggleSelectAll();
+      await settle(fixture);
+      expect(c.selectedCount()).toBe(0);
+    });
+
+    it('reports a partial selection as indeterminate, not as all', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE));
+      const fixture = await create();
+      const c = fixture.componentInstance;
+
+      c.toggleSelect('@a:example.com');
+      await settle(fixture);
+      expect(c.someSelected()).toBe(true);
+      expect(c.allSelected()).toBe(false);
+    });
+
+    it('only counts selected rows that are still visible after a filter', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE));
+      const fixture = await create();
+      const c = fixture.componentInstance;
+
+      c.toggleSelectAll();
+      await settle(fixture);
+      expect(c.selectedCount()).toBe(3);
+
+      // A client-side filter hides two of them; they must stop counting
+      // towards an action the admin can no longer see.
+      c.search.set('@a:');
+      await settle(fixture);
+      expect(c.selectedCount()).toBe(1);
+      expect(c.allSelected()).toBe(true);
+    });
+
+    it('shadow-bans every selected account, one request at a time', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE));
+      const spy = vi.spyOn(api, 'setShadowBan').mockResolvedValue({} as never);
+      const fixture = await create();
+      const c = fixture.componentInstance;
+
+      c.toggleSelectAll();
+      c.startBulk('ban');
+      await c.runBulk();
+      await settle(fixture);
+
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect(spy).toHaveBeenCalledWith('@a:example.com', true);
+      expect(spy).toHaveBeenCalledWith('@c:example.com', true);
+      // Cleared and closed on a clean run.
+      expect(c.selectedCount()).toBe(0);
+      expect(c.bulkAction()).toBeNull();
+    });
+
+    it('lifts a shadow ban when the unban action is chosen', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE));
+      const spy = vi.spyOn(api, 'setShadowBan').mockResolvedValue({} as never);
+      const fixture = await create();
+
+      fixture.componentInstance.toggleSelect('@b:example.com');
+      fixture.componentInstance.startBulk('unban');
+      await fixture.componentInstance.runBulk();
+
+      expect(spy).toHaveBeenCalledWith('@b:example.com', false);
+    });
+
+    it('deactivates every selected account', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE));
+      const spy = vi
+        .spyOn(api, 'deactivateUser')
+        .mockResolvedValue({ id_server_unbind_result: 'success' });
+      const fixture = await create();
+
+      fixture.componentInstance.toggleSelectAll();
+      fixture.componentInstance.startBulk('deactivate');
+      await fixture.componentInstance.runBulk();
+
+      expect(spy).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps going after one failure and reports which rows failed', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE));
+      const spy = vi.spyOn(api, 'setShadowBan').mockImplementation((name: string) => {
+        if (name === '@b:example.com') return Promise.reject(new AxeError('not found', 404));
+        return Promise.resolve({} as never);
+      });
+      const fixture = await create();
+      const c = fixture.componentInstance;
+
+      c.toggleSelectAll();
+      c.startBulk('ban');
+      await c.runBulk();
+      await settle(fixture);
+
+      // All three attempted — the failure must not abort the batch.
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect(c.bulkFailures()).toHaveLength(1);
+      expect(c.bulkFailures()[0]).toMatchObject({ name: '@b:example.com', message: 'not found' });
+      // Dialog stays open so the failure list stays readable.
+      expect(c.bulkAction()).toBe('ban');
+      expect(c.bulkBusy()).toBe(false);
+    });
+
+    it('stops the batch immediately on an auth failure instead of retrying every row', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE));
+      const spy = vi.spyOn(api, 'setShadowBan').mockRejectedValue(new AxeError('nope', 401));
+      const fixture = await create();
+      const c = fixture.componentInstance;
+
+      c.toggleSelectAll();
+      c.startBulk('ban');
+      await c.runBulk();
+      await settle(fixture);
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(TestBed.inject(ConnectionService).conn()).toBeNull();
+      expect(c.bulkAction()).toBeNull();
+      expect(c.bulkBusy()).toBe(false);
+    });
+
+    it('tracks progress across the batch', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE));
+      vi.spyOn(api, 'setShadowBan').mockResolvedValue({} as never);
+      const fixture = await create();
+      const c = fixture.componentInstance;
+
+      c.toggleSelectAll();
+      c.startBulk('ban');
+      await c.runBulk();
+
+      expect(c.bulkDone()).toBe(3);
+    });
+
+    it('drops the selection when the page changes', async () => {
+      vi.spyOn(api, 'listUsers').mockResolvedValue(page(THREE, { next_token: 3 }));
+      const fixture = await create();
+      const c = fixture.componentInstance;
+
+      c.toggleSelectAll();
+      await settle(fixture);
+      expect(c.selectedCount()).toBe(3);
+
+      c.nextPage();
+      await settle(fixture);
+      expect(c.selected().size).toBe(0);
+    });
+  });
 });

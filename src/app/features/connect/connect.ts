@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AxeError, AxeApiService, normalizeBaseUrl } from '../../core/axe-api.service';
 import { ConnectionService, type AxeConnection, type HomeserverProfile } from '../../core/connection.service';
+import { DEMO_BASE_URL, DEMO_TOKEN } from '../../core/demo/demo.service';
 import { IconComponent } from '../../shared/icon';
 
 @Component({
@@ -72,5 +73,17 @@ export class ConnectComponent {
 
   removeSaved(id: string) {
     this.connection.removeProfile(id);
+  }
+
+  /**
+   * Enter demo mode. Unlike the real paths above this doesn't probe first
+   * — there is nothing to probe, the server is in-process — and it
+   * deliberately doesn't offer to save a profile: a demo connection is
+   * disposable by design, and an entry in the saved-homeserver list that
+   * points at nothing real would just be clutter.
+   */
+  enterDemo() {
+    this.error.set(null);
+    this.connection.connect({ baseUrl: DEMO_BASE_URL, token: DEMO_TOKEN });
   }
 }

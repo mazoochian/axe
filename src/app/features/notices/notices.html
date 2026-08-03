@@ -3,37 +3,117 @@
   description="Pushes a system message into the recipient's server notices room. They see it as coming from the homeserver."
 />
 
-<div class="max-w-xl space-y-4 rounded-md border border-border bg-card p-5">
-  <div class="space-y-1.5">
-    <label for="userId" class="text-xs uppercase tracking-wide text-muted-foreground">Recipient user ID</label>
-    <input
-      id="userId"
-      [ngModel]="userId()"
-      (ngModelChange)="userId.set($event)"
-      placeholder="@alice:example.com"
-      spellcheck="false"
-      class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
-    />
+<div class="grid items-start gap-4 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
+  <div class="space-y-4 rounded-md border border-border bg-card p-5">
+    <div class="space-y-1.5">
+      <label for="userId" class="text-xs uppercase tracking-wide text-muted-foreground">
+        Recipient user ID
+      </label>
+      <input
+        id="userId"
+        [ngModel]="userId()"
+        (ngModelChange)="userId.set($event)"
+        list="notice-recipients"
+        placeholder="@alice:example.com"
+        spellcheck="false"
+        autocomplete="off"
+        class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+      />
+      <datalist id="notice-recipients">
+        @for (name of suggestions(); track name) {
+          <option [value]="name"></option>
+        }
+      </datalist>
+      @if (usersRes.isLoading()) {
+        <p class="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <app-icon name="loader-2" [size]="11" className="animate-spin" />
+          Loading accounts for autocomplete…
+        </p>
+      } @else if (suggestions().length > 0) {
+        <p class="text-[11px] text-muted-foreground">
+          {{ suggestions().length }} active accounts available for autocomplete.
+        </p>
+      }
+    </div>
+
+    <div class="space-y-1.5">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="mr-1 text-xs uppercase tracking-wide text-muted-foreground">Templates</span>
+        @for (t of templates; track t.label) {
+          <button
+            type="button"
+            class="inline-flex h-6 items-center rounded-sm border border-input px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            (click)="applyTemplate(t.body)"
+          >
+            {{ t.label }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="space-y-1.5">
+      <label for="message" class="text-xs uppercase tracking-wide text-muted-foreground">
+        Message
+      </label>
+      <textarea
+        id="message"
+        [ngModel]="message()"
+        (ngModelChange)="message.set($event)"
+        rows="8"
+        [attr.maxlength]="maxLength"
+        placeholder="Your account will be suspended in 24 hours…"
+        class="w-full rounded-sm border border-input bg-background px-2.5 py-2 text-[13px] text-foreground outline-none focus:ring-1 focus:ring-ring"
+      ></textarea>
+      <p
+        class="text-right text-[11px]"
+        [class]="remaining() < 200 ? 'text-destructive' : 'text-muted-foreground'"
+      >
+        {{ remaining() }} characters left
+      </p>
+    </div>
+
+    <button
+      type="button"
+      [disabled]="!valid() || busy()"
+      class="inline-flex h-9 items-center gap-1.5 rounded-sm bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+      (click)="confirm.set(true)"
+    >
+      <app-icon name="send" [size]="16" /> Send notice
+    </button>
   </div>
-  <div class="space-y-1.5">
-    <label for="message" class="text-xs uppercase tracking-wide text-muted-foreground">Message</label>
-    <textarea
-      id="message"
-      [ngModel]="message()"
-      (ngModelChange)="message.set($event)"
-      rows="6"
-      placeholder="Your account will be suspended in 24 hours…"
-      class="w-full rounded-sm border border-input bg-background px-2.5 py-2 text-[13px] text-foreground outline-none focus:ring-1 focus:ring-ring"
-    ></textarea>
+
+  <div class="rounded-md border border-border bg-card">
+    <div class="border-b border-border px-4 py-2.5">
+      <h2 class="flex items-center gap-1.5 text-xs uppercase tracking-wide text-muted-foreground">
+        <app-icon name="clock" [size]="13" /> Sent this session
+      </h2>
+      <p class="mt-1 text-[11px] text-muted-foreground">
+        The admin API has no endpoint to list past notices, so this list is local to this tab and
+        empties on reload.
+      </p>
+    </div>
+
+    @if (sent().length === 0) {
+      <p class="p-6 text-center text-xs text-muted-foreground">Nothing sent yet.</p>
+    } @else {
+      <ul class="divide-y divide-border">
+        @for (item of sent(); track item.eventId) {
+          <li class="p-3">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <span class="mono-id text-foreground">{{ item.userId }}</span>
+              <time class="text-[11px] text-muted-foreground" [attr.dateTime]="item.at.toISOString()">
+                {{ item.at.toLocaleTimeString() }}
+              </time>
+            </div>
+            <p class="mt-1 line-clamp-3 whitespace-pre-wrap text-[12px] text-muted-foreground">
+              {{ item.body }}
+            </p>
+            <p class="mono-id mt-1 truncate text-[10px] text-muted-foreground">{{ item.eventId }}</p>
+          </li>
+        }
+      </ul>
+    }
   </div>
-  <button
-    type="button"
-    [disabled]="!valid() || busy()"
-    class="inline-flex h-9 items-center gap-1.5 rounded-sm bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-    (click)="confirm.set(true)"
-  >
-    <app-icon name="send" [size]="16" /> Send notice
-  </button>
 </div>
 
 <app-confirm-dialog

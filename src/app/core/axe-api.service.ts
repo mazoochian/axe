@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ConnectionService, type AxeConnection } from './connection.service';
+import { DemoService, isDemoBaseUrl } from './demo/demo.service';
 
 export class AxeError extends Error {
   constructor(
@@ -72,14 +73,26 @@ const A = '/_synapse/admin/v1';
 @Injectable({ providedIn: 'root' })
 export class AxeApiService {
   private connection = inject(ConnectionService);
+  private demo = inject(DemoService);
 
-  private async apiFetch<T>(
+  /**
+   * Performs the request and reduces it to the two things the error
+   * mapping below actually needs — a status and a parsed body.
+   *
+   * Demo mode branches here, at the transport, rather than by stubbing the
+   * public methods: everything downstream of this point (status handling,
+   * errcode extraction, the `AxeError` shapes each component reacts to) is
+   * then the same code in both modes, so the demo genuinely exercises it.
+   */
+  private async transport(
+    conn: AxeConnection,
     path: string,
-    init: RequestInit = {},
-    connOverride?: AxeConnection | null,
-  ): Promise<T> {
-    const conn = connOverride ?? this.connection.conn();
-    if (!conn) throw new AxeError('Not connected to a homeserver', 0);
+    init: RequestInit,
+  ): Promise<{ status: number; ok: boolean; body: unknown }> {
+    if (isDemoBaseUrl(conn.baseUrl)) {
+      const { status, body } = await this.demo.request(init.method ?? 'GET', path, init.body);
+      return { status, ok: status >= 200 && status < 300, body };
+    }
 
     const res = await fetch(`${normalizeBaseUrl(conn.baseUrl)}${path}`, {
       ...init,
@@ -99,6 +112,19 @@ export class AxeApiService {
         body = text;
       }
     }
+    return { status: res.status, ok: res.ok, body };
+  }
+
+  private async apiFetch<T>(
+    path: string,
+    init: RequestInit = {},
+    connOverride?: AxeConnection | null,
+  ): Promise<T> {
+    const conn = connOverride ?? this.connection.conn();
+    if (!conn) throw new AxeError('Not connected to a homeserver', 0);
+
+    const res = await this.transport(conn, path, init);
+    const body = res.body;
 
     if (!res.ok) {
       const errcode =

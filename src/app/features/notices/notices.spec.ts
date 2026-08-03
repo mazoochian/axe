@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AxeApiService, AxeError } from '../../core/axe-api.service';
@@ -9,7 +10,7 @@ describe('NoticesComponent', () => {
   let api: AxeApiService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     api = TestBed.inject(AxeApiService);
     TestBed.inject(ConnectionService).conn.set({ baseUrl: 'https://hs.example', token: 't' });
   });
@@ -35,6 +36,21 @@ describe('NoticesComponent', () => {
     await fixture.whenStable();
   }
 
+  /** The page now has template shortcut buttons ahead of the send button,
+   * so these look the control up by its label rather than by being the
+   * first <button> on the page. */
+  function sendButton(fixture: Awaited<ReturnType<typeof create>>): HTMLButtonElement {
+    return Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Send notice' && !b.closest('app-confirm-dialog'),
+    )!;
+  }
+
+  function confirmSend(fixture: Awaited<ReturnType<typeof create>>): HTMLButtonElement {
+    return Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
+    ).find((b) => b.textContent?.trim() === 'Send')!;
+  }
+
   function fillForm(fixture: Awaited<ReturnType<typeof create>>, userId: string, message: string) {
     const userInput: HTMLInputElement = fixture.nativeElement.querySelector('#userId');
     const messageInput: HTMLTextAreaElement = fixture.nativeElement.querySelector('#message');
@@ -46,16 +62,15 @@ describe('NoticesComponent', () => {
 
   it('keeps Send notice disabled until both a valid user id and a message are present', async () => {
     const fixture = await create();
-    const sendBtn: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-    expect(sendBtn.disabled).toBe(true);
+    expect(sendButton(fixture).disabled).toBe(true);
 
     fillForm(fixture, 'not-a-user-id', 'hello');
     await settle(fixture);
-    expect(sendBtn.disabled).toBe(true);
+    expect(sendButton(fixture).disabled).toBe(true);
 
     fillForm(fixture, '@alice:example.com', 'hello');
     await settle(fixture);
-    expect(sendBtn.disabled).toBe(false);
+    expect(sendButton(fixture).disabled).toBe(false);
   });
 
   it('sends the notice through the confirm dialog and clears the message on success', async () => {
@@ -64,16 +79,12 @@ describe('NoticesComponent', () => {
     fillForm(fixture, '@alice:example.com', 'Your account will be suspended.');
     await settle(fixture);
 
-    const sendBtn: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-    sendBtn.click();
+    sendButton(fixture).click();
     await settle(fixture);
 
     expect(fixture.nativeElement.textContent).toContain('Your account will be suspended.');
 
-    const confirmBtn = Array.from<HTMLButtonElement>(
-      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
-    ).find((b) => b.textContent?.trim() === 'Send')!;
-    confirmBtn.click();
+    confirmSend(fixture).click();
     await settle(fixture);
 
     expect(spy).toHaveBeenCalledWith('@alice:example.com', 'Your account will be suspended.');
@@ -89,13 +100,9 @@ describe('NoticesComponent', () => {
     fillForm(fixture, '@alice:example.com', 'hello');
     await settle(fixture);
 
-    const sendBtn: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-    sendBtn.click();
+    sendButton(fixture).click();
     await settle(fixture);
-    const confirmBtn = Array.from<HTMLButtonElement>(
-      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
-    ).find((b) => b.textContent?.trim() === 'Send')!;
-    confirmBtn.click();
+    confirmSend(fixture).click();
     await settle(fixture);
 
     expect(TestBed.inject(ToastService).toasts()[0]?.message).toBe('unknown user');
@@ -109,13 +116,9 @@ describe('NoticesComponent', () => {
     fillForm(fixture, '@alice:example.com', 'hello');
     await settle(fixture);
 
-    const sendBtn: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-    sendBtn.click();
+    sendButton(fixture).click();
     await settle(fixture);
-    const confirmBtn = Array.from<HTMLButtonElement>(
-      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
-    ).find((b) => b.textContent?.trim() === 'Send')!;
-    confirmBtn.click();
+    confirmSend(fixture).click();
     await settle(fixture);
 
     expect(TestBed.inject(ConnectionService).conn()).toBeNull();

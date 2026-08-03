@@ -1,7 +1,16 @@
 <app-page-header
   title="Users"
   description="Accounts known to this homeserver. Filters map directly to the admin API query parameters."
-/>
+>
+  <button
+    type="button"
+    class="inline-flex h-8 items-center gap-1.5 rounded-sm border border-input px-2.5 text-xs hover:bg-accent disabled:opacity-40"
+    [disabled]="rows().length === 0"
+    (click)="exportCsv()"
+  >
+    <app-icon name="download" [size]="14" /> Export CSV
+  </button>
+</app-page-header>
 
 <div class="mb-3 flex flex-wrap items-center gap-3">
   <div class="relative">
@@ -50,10 +59,66 @@
   }
 </div>
 
+@if (selectedCount() > 0) {
+  <div
+    class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2"
+  >
+    <span class="text-xs font-medium">
+      {{ selectedCount() }} selected on this page
+    </span>
+    <div class="ml-auto flex flex-wrap items-center gap-1">
+      <button
+        type="button"
+        class="inline-flex h-7 items-center gap-1 rounded-sm border border-input px-2 text-xs hover:bg-accent"
+        (click)="startBulk('ban')"
+      >
+        <app-icon name="eye-off" [size]="13" /> Shadow-ban
+      </button>
+      <button
+        type="button"
+        class="inline-flex h-7 items-center gap-1 rounded-sm border border-input px-2 text-xs hover:bg-accent"
+        (click)="startBulk('unban')"
+      >
+        <app-icon name="eye" [size]="13" /> Lift ban
+      </button>
+      <button
+        type="button"
+        class="inline-flex h-7 items-center gap-1 rounded-sm border border-destructive/40 px-2 text-xs text-destructive hover:bg-destructive/10"
+        (click)="startBulk('deactivate')"
+      >
+        <app-icon name="user-x" [size]="13" /> Deactivate
+      </button>
+      <button
+        type="button"
+        class="inline-flex h-7 items-center rounded-sm px-2 text-xs text-muted-foreground hover:bg-accent"
+        (click)="clearSelection()"
+      >
+        Clear
+      </button>
+    </div>
+  </div>
+}
+
 <div class="rounded-md border border-border bg-card">
   <table class="w-full text-left text-sm">
     <thead>
       <tr class="border-b border-border">
+        <th class="h-9 w-px px-3">
+          <button
+            type="button"
+            class="flex items-center text-muted-foreground hover:text-foreground"
+            [attr.aria-label]="allSelected() ? 'Clear selection' : 'Select all rows on this page'"
+            [attr.aria-checked]="allSelected() ? 'true' : someSelected() ? 'mixed' : 'false'"
+            role="checkbox"
+            [disabled]="rows().length === 0"
+            (click)="toggleSelectAll()"
+          >
+            <app-icon
+              [name]="allSelected() ? 'square-check' : someSelected() ? 'square-minus' : 'square'"
+              [size]="15"
+            />
+          </button>
+        </th>
         <th class="h-9 px-3">
           <button
             type="button"
@@ -70,20 +135,37 @@
     <tbody>
       @if (usersRes.isLoading()) {
         <tr>
-          <td colspan="3" class="py-8 text-center text-xs text-muted-foreground">Loading users…</td>
+          <td colspan="4" class="py-8 text-center text-xs text-muted-foreground">Loading users…</td>
         </tr>
       } @else if (usersRes.error(); as err) {
         <tr>
-          <td colspan="3" class="py-8 text-center text-xs text-destructive">{{ err.message }}</td>
+          <td colspan="4" class="py-8 text-center text-xs text-destructive">{{ err.message }}</td>
         </tr>
       } @else if (rows().length === 0) {
         <tr>
-          <td colspan="3" class="py-8 text-center text-xs text-muted-foreground">No users match.</td>
+          <td colspan="4" class="py-8 text-center text-xs text-muted-foreground">No users match.</td>
         </tr>
       } @else {
         @for (u of rows(); track u.name) {
-          <tr class="border-b border-border last:border-0">
-            <td class="mono-id py-1.5 px-3">{{ u.name }}</td>
+          <tr class="border-b border-border last:border-0" [class]="isSelected(u.name) ? 'bg-accent' : ''">
+            <td class="w-px px-3 py-1.5">
+              <button
+                type="button"
+                role="checkbox"
+                [attr.aria-checked]="isSelected(u.name)"
+                [attr.aria-label]="'Select ' + u.name"
+                class="flex items-center text-muted-foreground hover:text-foreground"
+                (click)="toggleSelect(u.name)"
+              >
+                <app-icon [name]="isSelected(u.name) ? 'square-check' : 'square'" [size]="15" />
+              </button>
+            </td>
+            <td class="mono-id py-1.5 px-3">
+              <div class="flex items-center gap-1">
+                <span class="min-w-0 truncate">{{ u.name }}</span>
+                <app-copy-button [value]="u.name" label="Copy user id" />
+              </div>
+            </td>
             <td class="py-1.5 px-3">
               <div class="flex flex-wrap gap-1">
                 @if (u.admin) {
@@ -195,4 +277,47 @@
     This is irreversible. The account is logged out everywhere, its identifiers are unbound and it
     can never be used again.
   </p>
+</app-confirm-dialog>
+
+<app-confirm-dialog
+  [open]="!!bulkAction()"
+  [title]="bulkLabel() + ' ' + selectedCount() + ' ' + (selectedCount() === 1 ? 'account' : 'accounts') + '?'"
+  [confirmLabel]="bulkBusy() ? 'Working…' : bulkLabel() + ' all'"
+  [destructive]="bulkAction() === 'deactivate'"
+  [busy]="bulkBusy()"
+  [typeToConfirm]="bulkAction() === 'deactivate' ? 'deactivate ' + selectedCount() : ''"
+  (openChange)="bulkAction.set(null)"
+  (confirmed)="runBulk()"
+>
+  @if (bulkAction() === 'deactivate') {
+    <p class="text-destructive">
+      This is irreversible. Each account is logged out everywhere, its identifiers are unbound, and
+      it can never be used again.
+    </p>
+  }
+
+  <p>Requests are sent one at a time, so this is not instant on a large selection.</p>
+
+  @if (bulkBusy() || bulkDone() > 0) {
+    <p class="text-foreground">Processed {{ bulkDone() }} of {{ selectedCount() }}.</p>
+  }
+
+  @if (bulkFailures().length > 0) {
+    <div class="mt-1 max-h-32 overflow-y-auto rounded-sm border border-destructive/40 bg-destructive/5 p-2">
+      <p class="mb-1 text-destructive">{{ bulkFailures().length }} failed:</p>
+      <ul class="space-y-0.5">
+        @for (failure of bulkFailures(); track failure.name) {
+          <li class="mono-id break-all">
+            {{ failure.name }} — <span class="text-destructive">{{ failure.message }}</span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+
+  <ul class="max-h-32 space-y-0.5 overflow-y-auto">
+    @for (u of selectedRows(); track u.name) {
+      <li class="mono-id break-all text-foreground">{{ u.name }}</li>
+    }
+  </ul>
 </app-confirm-dialog>

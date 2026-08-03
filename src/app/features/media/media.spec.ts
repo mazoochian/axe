@@ -3,7 +3,35 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AxeApiService, AxeError } from '../../core/axe-api.service';
 import { ConnectionService } from '../../core/connection.service';
 import { ToastService } from '../../core/toast.service';
-import { MediaComponent } from './media';
+import { MediaComponent, parseMxc } from './media';
+
+describe('parseMxc', () => {
+  it('splits a well-formed mxc URI', () => {
+    expect(parseMxc('mxc://example.com/AbCdEf123')).toEqual({
+      serverName: 'example.com',
+      mediaId: 'AbCdEf123',
+    });
+  });
+
+  it('tolerates surrounding whitespace and an uppercase scheme', () => {
+    expect(parseMxc('  MXC://example.com/xyz  ')).toEqual({
+      serverName: 'example.com',
+      mediaId: 'xyz',
+    });
+  });
+
+  it('stops at a query string or fragment', () => {
+    expect(parseMxc('mxc://example.com/xyz?width=32')?.mediaId).toBe('xyz');
+    expect(parseMxc('mxc://example.com/xyz#frag')?.mediaId).toBe('xyz');
+  });
+
+  it('returns null for anything that is not an mxc URI', () => {
+    expect(parseMxc('example.com')).toBeNull();
+    expect(parseMxc('https://example.com/xyz')).toBeNull();
+    expect(parseMxc('mxc://example.com')).toBeNull();
+    expect(parseMxc('')).toBeNull();
+  });
+});
 
 describe('MediaComponent', () => {
   let api: AxeApiService;
@@ -34,6 +62,29 @@ describe('MediaComponent', () => {
     await fixture.whenStable();
   }
 
+  /** Find a top-level action button by its label, ignoring anything
+   * inside the confirm dialog (which reuses the same words) and the
+   * copy/catalogue buttons that appear once the form is filled. Selecting
+   * by meaning rather than DOM position keeps these specs from breaking
+   * every time the page gains a control. */
+  function actionButton(
+    fixture: Awaited<ReturnType<typeof create>>,
+    label: string,
+  ): HTMLButtonElement {
+    return Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label && !b.closest('app-confirm-dialog'),
+    )!;
+  }
+
+  function confirmButton(
+    fixture: Awaited<ReturnType<typeof create>>,
+    label: string,
+  ): HTMLButtonElement {
+    return Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
+    ).find((b) => b.textContent?.trim() === label)!;
+  }
+
   function fillForm(fixture: Awaited<ReturnType<typeof create>>, server: string, mediaId: string) {
     const [serverInput, mediaInput]: HTMLInputElement[] = fixture.nativeElement.querySelectorAll('input');
     serverInput.value = server;
@@ -44,15 +95,14 @@ describe('MediaComponent', () => {
 
   it('disables both action buttons until both fields are filled', async () => {
     const fixture = await create();
-    const buttons: HTMLButtonElement[] = fixture.nativeElement.querySelectorAll('button');
-    expect(buttons[0].disabled).toBe(true);
-    expect(buttons[1].disabled).toBe(true);
+    expect(actionButton(fixture, 'Quarantine').disabled).toBe(true);
+    expect(actionButton(fixture, 'Release').disabled).toBe(true);
 
     fillForm(fixture, 'example.com', 'abc123');
     await settle(fixture);
 
-    expect(buttons[0].disabled).toBe(false);
-    expect(buttons[1].disabled).toBe(false);
+    expect(actionButton(fixture, 'Quarantine').disabled).toBe(false);
+    expect(actionButton(fixture, 'Release').disabled).toBe(false);
   });
 
   it('quarantines media through the confirm dialog', async () => {
@@ -61,16 +111,12 @@ describe('MediaComponent', () => {
     fillForm(fixture, 'example.com', 'abc123');
     await settle(fixture);
 
-    const [quarantineBtn] = fixture.nativeElement.querySelectorAll('button');
-    quarantineBtn.click();
+    actionButton(fixture, 'Quarantine').click();
     await settle(fixture);
 
     expect(fixture.nativeElement.textContent).toContain('mxc://example.com/abc123');
 
-    const confirmBtn = Array.from<HTMLButtonElement>(
-      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
-    ).find((b) => b.textContent?.trim() === 'Quarantine')!;
-    confirmBtn.click();
+    confirmButton(fixture, 'Quarantine').click();
     await settle(fixture);
 
     expect(spy).toHaveBeenCalledWith('example.com', 'abc123', true);
@@ -82,14 +128,10 @@ describe('MediaComponent', () => {
     fillForm(fixture, 'example.com', 'abc123');
     await settle(fixture);
 
-    const [, releaseBtn] = fixture.nativeElement.querySelectorAll('button');
-    releaseBtn.click();
+    actionButton(fixture, 'Release').click();
     await settle(fixture);
 
-    const confirmBtn = Array.from<HTMLButtonElement>(
-      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
-    ).find((b) => b.textContent?.trim() === 'Release')!;
-    confirmBtn.click();
+    confirmButton(fixture, 'Release').click();
     await settle(fixture);
 
     expect(spy).toHaveBeenCalledWith('example.com', 'abc123', false);
@@ -101,14 +143,10 @@ describe('MediaComponent', () => {
     fillForm(fixture, 'example.com', 'abc123');
     await settle(fixture);
 
-    const [quarantineBtn] = fixture.nativeElement.querySelectorAll('button');
-    quarantineBtn.click();
+    actionButton(fixture, 'Quarantine').click();
     await settle(fixture);
 
-    const confirmBtn = Array.from<HTMLButtonElement>(
-      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
-    ).find((b) => b.textContent?.trim() === 'Quarantine')!;
-    confirmBtn.click();
+    confirmButton(fixture, 'Quarantine').click();
     await settle(fixture);
 
     expect(TestBed.inject(ToastService).toasts()[0]?.message).toBe('not found');
@@ -121,15 +159,65 @@ describe('MediaComponent', () => {
     fillForm(fixture, 'example.com', 'abc123');
     await settle(fixture);
 
-    const [quarantineBtn] = fixture.nativeElement.querySelectorAll('button');
-    quarantineBtn.click();
+    actionButton(fixture, 'Quarantine').click();
     await settle(fixture);
-    const confirmBtn = Array.from<HTMLButtonElement>(
-      fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
-    ).find((b) => b.textContent?.trim() === 'Quarantine')!;
-    confirmBtn.click();
+    confirmButton(fixture, 'Quarantine').click();
     await settle(fixture);
 
     expect(TestBed.inject(ConnectionService).conn()).toBeNull();
+  });
+
+  it('splits a whole mxc URI pasted into the media id field', async () => {
+    const fixture = await create();
+    const mediaInput: HTMLInputElement = fixture.nativeElement.querySelector('#media');
+    mediaInput.value = 'mxc://pasted.example/QwErTy';
+    mediaInput.dispatchEvent(new Event('input'));
+    await settle(fixture);
+
+    expect(fixture.componentInstance.serverName()).toBe('pasted.example');
+    expect(fixture.componentInstance.mediaId()).toBe('QwErTy');
+  });
+
+  it('splits a whole mxc URI pasted into the server field too', async () => {
+    const fixture = await create();
+    const serverInput: HTMLInputElement = fixture.nativeElement.querySelector('#server');
+    serverInput.value = 'mxc://pasted.example/QwErTy';
+    serverInput.dispatchEvent(new Event('input'));
+    await settle(fixture);
+
+    expect(fixture.componentInstance.serverName()).toBe('pasted.example');
+    expect(fixture.componentInstance.mediaId()).toBe('QwErTy');
+  });
+
+  it('records a successful action in the session log', async () => {
+    vi.spyOn(api, 'setMediaQuarantine').mockResolvedValue({});
+    const fixture = await create();
+    fillForm(fixture, 'example.com', 'abc123');
+    await settle(fixture);
+
+    actionButton(fixture, 'Quarantine').click();
+    await settle(fixture);
+    confirmButton(fixture, 'Quarantine').click();
+    await settle(fixture);
+
+    expect(fixture.componentInstance.log()).toHaveLength(1);
+    expect(fixture.componentInstance.log()[0]).toMatchObject({
+      mxc: 'mxc://example.com/abc123',
+      quarantined: true,
+    });
+  });
+
+  it('does not log an action that failed', async () => {
+    vi.spyOn(api, 'setMediaQuarantine').mockRejectedValue(new AxeError('not found', 404));
+    const fixture = await create();
+    fillForm(fixture, 'example.com', 'abc123');
+    await settle(fixture);
+
+    actionButton(fixture, 'Quarantine').click();
+    await settle(fixture);
+    confirmButton(fixture, 'Quarantine').click();
+    await settle(fixture);
+
+    expect(fixture.componentInstance.log()).toHaveLength(0);
   });
 });

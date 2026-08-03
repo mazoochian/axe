@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AxeApiService, AxeError, EventReport, ReportsPage } from '../../core/axe-api.service';
@@ -25,7 +26,7 @@ describe('ReportsComponent', () => {
   let api: AxeApiService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     api = TestBed.inject(AxeApiService);
     TestBed.inject(ConnectionService).conn.set({ baseUrl: 'https://hs.example', token: 't' });
   });

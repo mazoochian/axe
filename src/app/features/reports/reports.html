@@ -1,11 +1,69 @@
 <app-page-header
   title="Event reports"
-  description="Newest first. The admin API has no resolve or dismiss endpoint, so this feed is read-only — act on the identifiers manually."
+  description="The admin API has no resolve or dismiss endpoint, so this feed is read-only — follow up by messaging the reporter or acting on the room."
 >
-  @if (reportsRes.isLoading()) {
-    <app-icon name="loader-2" [size]="16" className="animate-spin text-muted-foreground" />
-  }
+  <div class="flex items-center gap-2">
+    @if (reportsRes.isLoading()) {
+      <app-icon name="loader-2" [size]="16" className="animate-spin text-muted-foreground" />
+    }
+    <button
+      type="button"
+      class="inline-flex h-8 items-center gap-1.5 rounded-sm border border-input px-2.5 text-xs hover:bg-accent disabled:opacity-40"
+      [disabled]="reports().length === 0"
+      (click)="exportCsv()"
+    >
+      <app-icon name="download" [size]="14" /> Export CSV
+    </button>
+  </div>
 </app-page-header>
+
+<div class="mb-3 flex flex-wrap items-center gap-3">
+  <div class="relative">
+    <app-icon
+      name="search"
+      [size]="14"
+      className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+    />
+    <input
+      [ngModel]="search()"
+      (ngModelChange)="search.set($event)"
+      placeholder="Filter by room, reporter, event or reason"
+      aria-label="Filter this page"
+      class="h-8 w-80 max-w-full rounded-sm border border-input bg-background pl-7 pr-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+    />
+  </div>
+
+  <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+    sort
+    <select
+      [ngModel]="sort()"
+      (ngModelChange)="sort.set($event)"
+      class="h-8 rounded-sm border border-input bg-background px-2 text-xs text-foreground"
+    >
+      <option value="newest">newest first</option>
+      <option value="oldest">oldest first</option>
+      <option value="score">worst score first</option>
+    </select>
+  </label>
+</div>
+
+@if (hotRooms().length > 0) {
+  <div class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2">
+    <span class="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+      <app-icon name="circle-alert" [size]="12" /> reported more than once
+    </span>
+    @for (hot of hotRooms(); track hot.roomId) {
+      <button
+        type="button"
+        class="mono-id inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border px-1.5 py-0.5 hover:bg-accent"
+        (click)="inspectRoom(hot.roomId)"
+      >
+        <span class="min-w-0 truncate">{{ hot.roomId }}</span>
+        <span class="shrink-0 text-primary">×{{ hot.count }}</span>
+      </button>
+    }
+  </div>
+}
 
 <div class="rounded-md border border-border bg-card">
   <div class="divide-y divide-border">
@@ -14,7 +72,13 @@
     } @else if (reportsRes.error(); as err) {
       <p class="p-6 text-center text-xs text-destructive">{{ err.message }}</p>
     } @else if (reports().length === 0) {
-      <p class="p-6 text-center text-xs text-muted-foreground">No reports.</p>
+      <p class="p-6 text-center text-xs text-muted-foreground">
+        @if (search().trim()) {
+          No reports match “{{ search() }}”.
+        } @else {
+          No reports.
+        }
+      </p>
     } @else {
       @for (r of reports(); track r.id) {
         <article class="p-3">
@@ -25,11 +89,21 @@
             </div>
             <div class="flex items-center gap-3 text-[11px] text-muted-foreground">
               @if (r.score != null) {
-                <span>score {{ r.score }}</span>
+                <span
+                  class="rounded-sm border px-1.5 py-0.5"
+                  [class]="
+                    r.score <= -60
+                      ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                      : 'border-border'
+                  "
+                >
+                  score {{ r.score }}
+                </span>
               }
               <time [attr.dateTime]="r.received_ts">{{ r.received_ts | date: 'medium' }}</time>
             </div>
           </div>
+
           <p class="mt-1.5 text-[13px]">
             @if (r.reason) {
               {{ r.reason }}
@@ -37,13 +111,40 @@
               <span class="text-muted-foreground">no reason given</span>
             }
           </p>
+
           <div class="mt-2 grid gap-1 sm:grid-cols-2">
-            <div class="mono-id break-all text-muted-foreground">
-              room <span class="text-foreground">{{ r.room_id }}</span>
+            <div class="mono-id flex items-center gap-1 text-muted-foreground">
+              room <span class="min-w-0 flex-1 truncate text-foreground">{{ r.room_id }}</span>
+              <app-copy-button [value]="r.room_id" label="Copy room id" />
             </div>
-            <div class="mono-id break-all text-muted-foreground">
-              event <span class="text-foreground">{{ r.event_id }}</span>
+            <div class="mono-id flex items-center gap-1 text-muted-foreground">
+              event <span class="min-w-0 flex-1 truncate text-foreground">{{ r.event_id }}</span>
+              <app-copy-button [value]="r.event_id" label="Copy event id" />
             </div>
+          </div>
+
+          <div class="mt-2 flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              class="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs hover:bg-accent"
+              (click)="detail.set(r)"
+            >
+              <app-icon name="eye" [size]="14" /> Detail
+            </button>
+            <button
+              type="button"
+              class="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs hover:bg-accent"
+              (click)="inspectRoom(r.room_id)"
+            >
+              <app-icon name="door-closed" [size]="14" /> Inspect room
+            </button>
+            <button
+              type="button"
+              class="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs hover:bg-accent"
+              (click)="noticeReporter(r)"
+            >
+              <app-icon name="megaphone" [size]="14" /> Reply to reporter
+            </button>
           </div>
         </article>
       }
@@ -61,3 +162,20 @@
     (pageSizeChange)="setPageSize($event)"
   />
 </div>
+
+@if (detail(); as report) {
+  <app-detail-dialog [title]="'Report #' + report.id" (close)="detail.set(null)">
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-xs">
+      @for (entry of detailEntries(); track entry[0]) {
+        <dt class="text-muted-foreground">{{ entry[0] }}</dt>
+        <dd class="mono-id break-all">
+          @if (entry[1] === null) {
+            <span class="text-muted-foreground">null</span>
+          } @else {
+            {{ entry[1] }}
+          }
+        </dd>
+      }
+    </dl>
+  </app-detail-dialog>
+}

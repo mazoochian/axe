@@ -3,70 +3,150 @@
 } @else if (!connection.conn()) {
   <app-connect />
 } @else {
+  <!-- Sidebar body, shared verbatim between the fixed desktop rail and the
+       mobile drawer, so the two can't drift apart as nav items change. -->
+  <ng-template #sidebarBody>
+    <div class="flex h-12 items-center gap-2 border-b border-border px-4">
+      <app-icon name="terminal" [size]="16" className="text-primary" />
+      <span class="text-sm font-semibold tracking-tight">Axe</span>
+      <span class="ml-auto text-[10px] uppercase tracking-widest text-muted-foreground">admin</span>
+    </div>
+
+    <div class="p-2 pb-0">
+      <button
+        type="button"
+        class="flex h-8 w-full items-center gap-2 rounded-sm border border-input px-2 text-xs text-muted-foreground hover:bg-accent"
+        (click)="openPalette()"
+      >
+        <app-icon name="search" [size]="13" />
+        Search…
+        <kbd class="ml-auto rounded-sm border border-border px-1 py-0.5 text-[10px]">⌘K</kbd>
+      </button>
+    </div>
+
+    <nav class="flex flex-1 flex-col gap-0.5 p-2">
+      @for (item of nav; track item.to) {
+        <a
+          [routerLink]="item.to"
+          routerLinkActive="bg-accent text-accent-foreground font-medium"
+          [routerLinkActiveOptions]="{ exact: item.exact }"
+          class="flex items-center gap-2 rounded-sm px-2.5 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+        >
+          <app-icon [name]="item.icon" [size]="14" />
+          {{ item.label }}
+        </a>
+      }
+    </nav>
+
+    <div class="border-t border-border p-3">
+      @if (demo.active()) {
+        <div class="mb-2 rounded-sm border border-primary/40 bg-primary/10 px-2 py-1.5">
+          <div
+            class="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-primary"
+          >
+            <app-icon name="flask-conical" [size]="11" />
+            Demo data
+          </div>
+          <p class="mt-1 text-[10px] leading-snug text-muted-foreground">
+            Sample records in this tab only. No homeserver is connected.
+          </p>
+          <button
+            type="button"
+            class="mt-1.5 inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-[11px] text-muted-foreground hover:bg-accent"
+            (click)="resetDemo()"
+          >
+            <app-icon name="rotate-ccw" [size]="11" /> Reset data
+          </button>
+        </div>
+      }
+      <p class="mono-id truncate text-muted-foreground" [title]="connection.conn()?.baseUrl">
+        {{ hostLabel() }}
+      </p>
+      <div class="mt-2 flex items-center gap-1">
+        <button
+          type="button"
+          class="flex h-7 flex-1 items-center justify-start gap-1.5 rounded-sm px-2 text-xs text-muted-foreground hover:bg-accent"
+          (click)="disconnect()"
+        >
+          <app-icon name="unplug" [size]="14" /> Disconnect
+        </button>
+        <button
+          type="button"
+          class="flex size-8 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
+          [attr.aria-label]="themeLabel()"
+          [title]="themeLabel()"
+          (click)="cycleTheme()"
+        >
+          <app-icon [name]="themeIcon()" [size]="14" />
+        </button>
+      </div>
+    </div>
+  </ng-template>
+
   <div class="min-h-screen bg-background text-foreground">
     <div class="flex min-h-screen">
       <aside class="hidden w-56 shrink-0 flex-col border-r border-border bg-sidebar md:flex">
-        <div class="flex h-12 items-center gap-2 border-b border-border px-4">
-          <app-icon name="terminal" [size]="16" className="text-primary" />
-          <span class="text-sm font-semibold tracking-tight">Axe</span>
-          <span class="ml-auto text-[10px] uppercase tracking-widest text-muted-foreground">admin</span>
-        </div>
-        <nav class="flex flex-1 flex-col gap-0.5 p-2">
-          @for (item of nav; track item.to) {
-            <a
-              [routerLink]="item.to"
-              routerLinkActive="bg-accent text-accent-foreground font-medium"
-              [routerLinkActiveOptions]="{ exact: item.exact }"
-              class="flex items-center gap-2 rounded-sm px-2.5 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-            >
-              <app-icon [name]="item.icon" [size]="14" />
-              {{ item.label }}
-            </a>
-          }
-        </nav>
-        <div class="border-t border-border p-3">
-          <p class="mono-id truncate text-muted-foreground" [title]="connection.conn()?.baseUrl">
-            {{ hostLabel() }}
-          </p>
-          <div class="mt-2 flex items-center gap-1">
-            <button
-              type="button"
-              class="flex h-7 flex-1 items-center justify-start gap-1.5 rounded-sm px-2 text-xs text-muted-foreground hover:bg-accent"
-              (click)="disconnect()"
-            >
-              <app-icon name="unplug" [size]="14" /> Disconnect
-            </button>
-            <button
-              type="button"
-              class="flex size-8 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
-              [attr.aria-label]="themeLabel()"
-              [title]="themeLabel()"
-              (click)="cycleTheme()"
-            >
-              <app-icon [name]="themeIcon()" [size]="14" />
-            </button>
-          </div>
-        </div>
+        <ng-container [ngTemplateOutlet]="sidebarBody" />
       </aside>
 
       <div class="flex min-w-0 flex-1 flex-col">
-        <header class="flex h-12 items-center gap-2 overflow-x-auto border-b border-border px-3 md:hidden">
-          @for (item of nav; track item.to) {
-            <a
-              [routerLink]="item.to"
-              routerLinkActive="bg-accent text-accent-foreground"
-              [routerLinkActiveOptions]="{ exact: item.exact }"
-              class="whitespace-nowrap rounded-sm px-2 py-1 text-xs text-muted-foreground"
+        <header class="flex h-12 items-center gap-2 border-b border-border px-3 md:hidden">
+          <button
+            type="button"
+            class="flex size-8 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
+            aria-label="Open navigation"
+            [attr.aria-expanded]="mobileNavOpen()"
+            aria-controls="mobile-nav"
+            (click)="mobileNavOpen.set(true)"
+          >
+            <app-icon name="menu" [size]="16" />
+          </button>
+          <app-icon name="terminal" [size]="15" className="text-primary" />
+          <span class="text-sm font-semibold tracking-tight">Axe</span>
+          @if (demo.active()) {
+            <span
+              class="rounded-sm border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-widest text-primary"
             >
-              {{ item.label }}
-            </a>
+              Demo
+            </span>
           }
+          <button
+            type="button"
+            class="ml-auto flex size-8 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
+            aria-label="Search commands"
+            (click)="openPalette()"
+          >
+            <app-icon name="search" [size]="15" />
+          </button>
         </header>
+
+        @if (mobileNavOpen()) {
+          <div
+            class="fixed inset-0 z-40 bg-black/60 md:hidden"
+            (click)="mobileNavOpen.set(false)"
+            (keydown.escape)="mobileNavOpen.set(false)"
+            tabindex="-1"
+          >
+            <div
+              id="mobile-nav"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Navigation"
+              class="animate-in flex h-full w-64 flex-col border-r border-border bg-sidebar"
+              (click)="$event.stopPropagation()"
+            >
+              <ng-container [ngTemplateOutlet]="sidebarBody" />
+            </div>
+          </div>
+        }
+
         <main class="min-w-0 flex-1 p-4 md:p-6">
           <router-outlet />
         </main>
       </div>
     </div>
   </div>
+
+  <app-command-palette />
 }
 <app-toast-host />

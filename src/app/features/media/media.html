@@ -1,52 +1,147 @@
 <app-page-header
   title="Media quarantine"
-  description="There is no endpoint to browse media, so look items up manually. Quarantined media returns 404 for everyone."
+  description="There is no endpoint to browse media, so look items up manually. Quarantined media returns 404 for everyone — the same response as media that never existed."
 />
 
-<div class="max-w-xl space-y-4 rounded-md border border-border bg-card p-5">
-  <div class="space-y-1.5">
-    <label for="server" class="text-xs uppercase tracking-wide text-muted-foreground">Server name</label>
-    <input
-      id="server"
-      [ngModel]="serverName()"
-      (ngModelChange)="serverName.set($event)"
-      placeholder="example.com"
-      spellcheck="false"
-      class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
-    />
-  </div>
-  <div class="space-y-1.5">
-    <label for="media" class="text-xs uppercase tracking-wide text-muted-foreground">Media ID</label>
-    <input
-      id="media"
-      [ngModel]="mediaId()"
-      (ngModelChange)="mediaId.set($event)"
-      placeholder="AbCdEfGhIjKlMnOp"
-      spellcheck="false"
-      class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
-    />
-    <p class="text-[11px] text-muted-foreground">
-      From an mxc:// URI: mxc://&lt;server name&gt;/&lt;media id&gt;
-    </p>
+<div class="grid items-start gap-4 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+  <div class="space-y-4 rounded-md border border-border bg-card p-5">
+    <div class="space-y-1.5">
+      <label for="server" class="text-xs uppercase tracking-wide text-muted-foreground">
+        Server name
+      </label>
+      <input
+        id="server"
+        [ngModel]="serverName()"
+        (ngModelChange)="onServerInput($event)"
+        placeholder="example.com"
+        spellcheck="false"
+        class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+      />
+    </div>
+
+    <div class="space-y-1.5">
+      <label for="media" class="text-xs uppercase tracking-wide text-muted-foreground">
+        Media ID
+      </label>
+      <input
+        id="media"
+        [ngModel]="mediaId()"
+        (ngModelChange)="onMediaInput($event)"
+        placeholder="AbCdEfGhIjKlMnOp"
+        spellcheck="false"
+        class="h-9 w-full rounded-sm border border-input bg-background px-2.5 font-mono text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+      />
+      <p class="text-[11px] text-muted-foreground">
+        Paste a whole <code class="font-mono">mxc://server/id</code> URI into either field and it
+        will be split for you.
+      </p>
+    </div>
+
+    @if (ready()) {
+      <div class="flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-1.5">
+        <span class="mono-id min-w-0 flex-1 truncate">{{ mxcUri() }}</span>
+        <app-copy-button [value]="mxcUri()" label="Copy mxc URI" />
+      </div>
+    }
+
+    <div class="flex gap-2 pt-1">
+      <button
+        type="button"
+        [disabled]="!ready() || busy()"
+        class="inline-flex h-9 items-center gap-1.5 rounded-sm bg-destructive px-3 text-xs font-medium text-white hover:bg-destructive/90 disabled:opacity-50"
+        (click)="pending.set(true)"
+      >
+        <app-icon name="shield-alert" [size]="16" /> Quarantine
+      </button>
+      <button
+        type="button"
+        [disabled]="!ready() || busy()"
+        class="inline-flex h-9 items-center gap-1.5 rounded-sm border border-input px-3 text-xs font-medium hover:bg-accent disabled:opacity-50"
+        (click)="pending.set(false)"
+      >
+        <app-icon name="shield-check" [size]="16" /> Release
+      </button>
+    </div>
   </div>
 
-  <div class="flex gap-2 pt-1">
-    <button
-      type="button"
-      [disabled]="!serverName().trim() || !mediaId().trim() || busy()"
-      class="inline-flex h-9 items-center gap-1.5 rounded-sm bg-destructive px-3 text-xs font-medium text-white hover:bg-destructive/90 disabled:opacity-50"
-      (click)="pending.set(true)"
-    >
-      <app-icon name="shield-alert" [size]="16" /> Quarantine
-    </button>
-    <button
-      type="button"
-      [disabled]="!serverName().trim() || !mediaId().trim() || busy()"
-      class="inline-flex h-9 items-center gap-1.5 rounded-sm border border-input px-3 text-xs font-medium hover:bg-accent disabled:opacity-50"
-      (click)="pending.set(false)"
-    >
-      <app-icon name="shield-check" [size]="16" /> Release
-    </button>
+  <div class="space-y-4">
+    @if (demo.active()) {
+      <div class="rounded-md border border-border bg-card">
+        <div class="border-b border-border px-4 py-2.5">
+          <h2 class="flex items-center gap-1.5 text-xs uppercase tracking-wide text-muted-foreground">
+            <app-icon name="flask-conical" [size]="13" /> Demo media catalogue
+          </h2>
+          <p class="mt-1 text-[11px] text-muted-foreground">
+            Only available in demo mode — a real homeserver has no endpoint to list media.
+          </p>
+        </div>
+        <div class="max-h-96 overflow-y-auto">
+          <table class="w-full text-left text-xs">
+            <tbody>
+              @for (item of catalogue(); track item.media_id) {
+                <tr class="border-b border-border last:border-0">
+                  <td class="px-3 py-1.5">
+                    <div class="truncate">{{ item.upload_name }}</div>
+                    <div class="mono-id truncate text-[10px] text-muted-foreground">
+                      {{ item.media_id }}
+                    </div>
+                  </td>
+                  <td class="px-2 py-1.5 text-right">
+                    @if (item.quarantined) {
+                      <span
+                        class="inline-flex items-center rounded-sm border border-destructive/40 bg-destructive/10 px-1.5 text-[10px] uppercase tracking-wide text-destructive"
+                      >
+                        quarantined
+                      </span>
+                    }
+                  </td>
+                  <td class="w-px whitespace-nowrap px-2 py-1.5 text-right">
+                    <button
+                      type="button"
+                      class="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs hover:bg-accent"
+                      (click)="pick(item.server_name, item.media_id, item.quarantined)"
+                    >
+                      {{ item.quarantined ? 'Release' : 'Quarantine' }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
+    <div class="rounded-md border border-border bg-card">
+      <div class="border-b border-border px-4 py-2.5">
+        <h2 class="flex items-center gap-1.5 text-xs uppercase tracking-wide text-muted-foreground">
+          <app-icon name="clock" [size]="13" /> Actions this session
+        </h2>
+        <p class="mt-1 text-[11px] text-muted-foreground">
+          Quarantine state can't be read back from the API, so this local list is the only record of
+          what you have already actioned. It empties on reload.
+        </p>
+      </div>
+      @if (log().length === 0) {
+        <p class="p-6 text-center text-xs text-muted-foreground">Nothing actioned yet.</p>
+      } @else {
+        <ul class="divide-y divide-border">
+          @for (entry of log(); track entry.mxc + entry.at.toISOString()) {
+            <li class="flex items-center gap-2 px-3 py-2">
+              <app-icon
+                [name]="entry.quarantined ? 'shield-alert' : 'shield-check'"
+                [size]="14"
+                [className]="entry.quarantined ? 'text-destructive' : 'text-muted-foreground'"
+              />
+              <span class="mono-id min-w-0 flex-1 truncate">{{ entry.mxc }}</span>
+              <time class="shrink-0 text-[11px] text-muted-foreground">
+                {{ entry.at.toLocaleTimeString() }}
+              </time>
+            </li>
+          }
+        </ul>
+      }
+    </div>
   </div>
 </div>
 
@@ -59,7 +154,7 @@
   (openChange)="pending.set(null)"
   (confirmed)="submit()"
 >
-  <p class="mono-id break-all text-foreground">mxc://{{ serverName().trim() }}/{{ mediaId().trim() }}</p>
+  <p class="mono-id break-all text-foreground">{{ mxcUri() }}</p>
   <p>
     {{
       pending()

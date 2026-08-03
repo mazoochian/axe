@@ -117,5 +117,25 @@
         {{ busy() ? 'Validating…' : 'Connect' }}
       </button>
     </form>
+
+    <div class="mt-4 rounded-md border border-dashed border-border bg-card/50 p-4">
+      <div class="flex items-center gap-2">
+        <app-icon name="flask-conical" [size]="14" className="text-muted-foreground" />
+        <p class="text-[13px] font-medium">No homeserver handy?</p>
+      </div>
+      <p class="mt-1.5 text-[11px] text-muted-foreground">
+        Run Axe against an in-browser homeserver seeded with sample accounts, rooms, reports and
+        media. Every admin action really works — nothing leaves this tab, and nothing is sent over
+        the network.
+      </p>
+      <button
+        type="button"
+        class="mt-3 inline-flex h-8 w-full items-center justify-center gap-2 rounded-sm border border-input text-xs font-medium hover:bg-accent"
+        (click)="enterDemo()"
+      >
+        <app-icon name="flask-conical" [size]="14" />
+        Explore demo data
+      </button>
+    </div>
   </div>
 </div>

@@ -71,6 +71,15 @@ export class ConnectionService {
   readonly ready = signal(false);
   readonly profiles = signal<HomeserverProfile[]>([]);
 
+  /**
+   * Bumped when the data behind every list changes for a reason no
+   * individual request can observe — currently only a demo-data reset.
+   * List `resource()`s fold it into their params, so incrementing it
+   * re-runs all of them; without it they would happily keep serving rows
+   * from a server that no longer has them.
+   */
+  readonly dataVersion = signal(0);
+
   constructor() {
     if (this.isBrowser) {
       afterNextRender(() => {
@@ -91,6 +100,10 @@ export class ConnectionService {
     if (!this.isBrowser) return;
     window.localStorage.removeItem(STORAGE_KEY);
     this.conn.set(null);
+  }
+
+  bumpDataVersion() {
+    this.dataVersion.update((v) => v + 1);
   }
 
   /**
