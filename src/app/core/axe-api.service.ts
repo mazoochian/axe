@@ -209,6 +209,13 @@ export class AxeApiService {
     return this.apiFetch<ReportsPage>(`${A}/event_reports?${q.toString()}`);
   }
 
+  deleteReport(reportId: string | number) {
+    return this.apiFetch<Record<string, never>>(
+      `${A}/event_reports/${encodeURIComponent(String(reportId))}`,
+      { method: 'DELETE' },
+    );
+  }
+
   sendServerNotice(userId: string, body: string) {
     return this.apiFetch<{ event_id: string }>(`${A}/send_server_notice`, {
       method: 'POST',
