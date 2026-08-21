@@ -6,6 +6,8 @@ import { AxeApiService, type EventReport } from '../../core/axe-api.service';
 import { AuthErrorHandlerService } from '../../core/auth-error-handler.service';
 import { ConnectionService } from '../../core/connection.service';
 import { csvFilename, downloadCsv, toCsv } from '../../core/csv';
+import { ToastService } from '../../core/toast.service';
+import { ConfirmDialogComponent } from '../../shared/confirm-dialog';
 import { CopyButtonComponent } from '../../shared/copy-button';
 import { DetailDialogComponent } from '../../shared/detail-dialog';
 import { IconComponent } from '../../shared/icon';
@@ -19,6 +21,7 @@ type SortKey = 'newest' | 'oldest' | 'score';
   imports: [
     DatePipe,
     FormsModule,
+    ConfirmDialogComponent,
     CopyButtonComponent,
     DetailDialogComponent,
     IconComponent,
@@ -30,6 +33,7 @@ type SortKey = 'newest' | 'oldest' | 'score';
 export class ReportsComponent {
   private api = inject(AxeApiService);
   private authError = inject(AuthErrorHandlerService);
+  private toast = inject(ToastService);
   private connection = inject(ConnectionService);
   private router = inject(Router);
 
@@ -38,6 +42,8 @@ export class ReportsComponent {
   search = signal('');
   sort = signal<SortKey>('newest');
   detail = signal<EventReport | null>(null);
+  confirmDismiss = signal<EventReport | null>(null);
+  dismissBusy = signal(false);
 
   from = computed(() => this.stack().at(-1) ?? 0);
   page = computed(() => this.stack().length - 1);
@@ -128,9 +134,8 @@ export class ReportsComponent {
     this.stack.set([0]);
   }
 
-  /** Hand a reporter's id to the notices page. The admin API has no
-   * resolve or dismiss endpoint, so replying to the reporter is the only
-   * follow-up action Axe can actually complete for them. */
+  /** Hand a reporter's id to the notices page, so replying to them doesn't
+   * need the id copied across by hand. */
   noticeReporter(report: EventReport) {
     void this.router.navigate(['/notices'], { queryParams: { user: report.reporter_id } });
   }
@@ -139,6 +144,33 @@ export class ReportsComponent {
    * purge it without copying the id across by hand. */
   inspectRoom(roomId: string) {
     void this.router.navigate(['/rooms'], { queryParams: { q: roomId } });
+  }
+
+  /**
+   * Permanently deletes the report. There is no "resolved" status on the
+   * real admin API — this mirrors Synapse, which only supports deleting a
+   * report outright — so unlike the bulk actions on Users this has no
+   * softer alternative and is always confirmed first.
+   */
+  async dismissReport() {
+    const report = this.confirmDismiss();
+    if (!report) return;
+    this.dismissBusy.set(true);
+    try {
+      await this.api.deleteReport(report.id);
+      this.toast.success(`Report #${report.id} dismissed`);
+      this.confirmDismiss.set(null);
+      // The detail dialog can be open on the same report the confirm
+      // dialog was launched from (the "Dismiss report" action inside it);
+      // close it too rather than leaving it showing a report that no
+      // longer exists.
+      if (this.detail()?.id === report.id) this.detail.set(null);
+      this.reportsRes.reload();
+    } catch (e) {
+      if (!this.authError.handle(e)) this.toast.error((e as Error).message);
+    } finally {
+      this.dismissBusy.set(false);
+    }
   }
 
   exportCsv() {

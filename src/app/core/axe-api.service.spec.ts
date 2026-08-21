@@ -147,6 +147,24 @@ describe('AxeApiService', () => {
     );
   });
 
+  it('deleteReport DELETEs the report by id', async () => {
+    fetchSpy.mockResolvedValue(jsonResponse({}));
+    await service.deleteReport(42);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe('https://matrix.example.com/_synapse/admin/v1/event_reports/42');
+    expect(init.method).toBe('DELETE');
+    expect(init.body).toBeUndefined();
+  });
+
+  it('deleteReport surfaces a 404 for an already-gone report', async () => {
+    fetchSpy.mockResolvedValue(jsonResponse({ errcode: 'M_NOT_FOUND', error: 'Not found' }, 404));
+    await expect(service.deleteReport(42)).rejects.toMatchObject({
+      message: 'Not found',
+      status: 404,
+      errcode: 'M_NOT_FOUND',
+    });
+  });
+
   it('sendServerNotice posts user_id and content', async () => {
     fetchSpy.mockResolvedValue(jsonResponse({ event_id: '$1' }));
     await service.sendServerNotice('@u:example.com', 'hello');

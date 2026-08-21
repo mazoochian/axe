@@ -21,6 +21,9 @@ import { DEMO_SERVER_NAME, type DemoState, seedDemoState } from './demo-data';
  *   - quarantining an unknown media id is a 404, not a silent success
  *   - a purged room keeps its row and comes back `blocked`, it is not removed
  *   - `limit` is capped at 1000 and defaults to 100
+ *   - deleting an event report has no "resolved" status to fall back to —
+ *     like real Synapse, it removes the row outright, and an unknown or
+ *     already-deleted id is a 404
  */
 
 export interface DemoResponse {
@@ -120,7 +123,9 @@ export class DemoServer {
       case 'media':
         return this.mediaRoute(verb, rest);
       case 'event_reports':
-        return verb === 'GET' && rest.length === 0 ? this.listReports(params) : unrecognized();
+        if (verb === 'GET' && rest.length === 0) return this.listReports(params);
+        if (verb === 'DELETE' && rest.length === 1) return this.deleteReport(rest[0]);
+        return unrecognized();
       case 'send_server_notice':
         return verb === 'POST' && rest.length === 0 ? this.sendNotice(body) : unrecognized();
       default:
@@ -251,6 +256,19 @@ export class DemoServer {
       total: ordered.length,
       next_token: nextToken(from, page.length, ordered.length),
     });
+  }
+
+  /** There is no "resolved" status column — the real endpoint, like
+   * Synapse's, permanently deletes the row. A report id not currently in
+   * the table (already dismissed, or never existed) is a 404, not a
+   * silent success, matching quarantine's handling of an unknown media
+   * id. */
+  private deleteReport(reportIdRaw: string): DemoResponse {
+    const reportId = Number.parseInt(reportIdRaw, 10);
+    const before = this.state.reports.length;
+    this.state.reports = this.state.reports.filter((r) => r.id !== reportId);
+    if (this.state.reports.length === before) return notFound();
+    return ok();
   }
 
   // --- Server notices ------------------------------------------------------

@@ -125,6 +125,26 @@ from outside the template's loading/error/success chain. The existing spec
 suite caught it. `rows()` in both Users and Rooms is now `hasValue()`-
 guarded, matching the comment Reports already carried.
 
+## Phase 6 — Dismiss a report (done)
+
+Unblocked now that Axon serves `DELETE /event_reports/:id`. There is no
+"resolved" status column — like real Synapse, the endpoint deletes the row
+outright, 200 with an empty body on success, 404 `M_NOT_FOUND` on an
+unknown or already-dismissed id — so `AxeApiService.deleteReport()` mirrors
+`setMediaQuarantine`'s shape rather than inventing a new one.
+
+A "Dismiss" action was added both to each report row and to the detail
+dialog, behind the same destructive confirm dialog Users already uses for
+deactivation. On success the list re-fetches (`reportsRes.reload()`),
+matching how Users and Media pick up state after an action rather than
+splicing the row out locally; on failure (e.g. a 404 from a report someone
+else already dismissed) a toast reports it and the confirm dialog stays
+open, same as Media's quarantine failure handling.
+
+`demo-server.ts` grew a matching `DELETE /event_reports/:id` handler that
+removes the row from the in-memory dataset and 404s on an unknown id,
+keeping demo mode's behavior identical to the real endpoint.
+
 ## Blocked on Axon — not built on purpose
 
 Synapse's admin API is much wider than Axon's, and it would be easy to
@@ -134,7 +154,6 @@ by reading the Elixir router:
 
 | Wanted | Needs from Axon |
 | --- | --- |
-| Resolve / dismiss a report | `DELETE /event_reports/:id`, or a status column |
 | Report detail with event content | `GET /event_reports/:id` |
 | Browse or search media | a media listing endpoint (there is none) |
 | Per-user media usage, delete media | `GET /users/:id/media`, `DELETE /media/:server/:id` |
@@ -145,10 +164,10 @@ by reading the Elixir router:
 | Server version / feature display | `GET /server_version` |
 | Registration tokens | the whole `/registration_tokens` family |
 
-Two smaller ones worth noting: media quarantine is **write-only** (nothing
+One smaller one worth noting: media quarantine is **write-only** (nothing
 can read a media item's current state back, which is why the page keeps a
-session log), and the report feed has no notion of being handled, so the
-queue can only ever grow.
+session log). The report feed had the same "can only ever grow" problem
+until Phase 6 added dismiss.
 
 ## Next
 

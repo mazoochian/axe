@@ -191,6 +191,29 @@ describe('DemoServer', () => {
       expect(after.length).toBeLessThan(before);
       expect(after.some((r) => r.room_id === reported)).toBe(false);
     });
+
+    it('deletes a report outright — there is no resolved status to set', () => {
+      const target = server.snapshot().reports[0].id;
+      const before = server.snapshot().reports.length;
+
+      const res = server.handle('DELETE', `${A}/event_reports/${target}`, null);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({});
+      expect(server.snapshot().reports).toHaveLength(before - 1);
+      expect(server.snapshot().reports.some((r) => r.id === target)).toBe(false);
+    });
+
+    it('404s deleting an unknown report id, including one already deleted', () => {
+      const missing = server.handle('DELETE', `${A}/event_reports/999999`, null);
+      expect(missing.status).toBe(404);
+      expect(missing.body).toMatchObject({ errcode: 'M_NOT_FOUND' });
+
+      const target = server.snapshot().reports[0].id;
+      server.handle('DELETE', `${A}/event_reports/${target}`, null);
+      const again = server.handle('DELETE', `${A}/event_reports/${target}`, null);
+      expect(again.status).toBe(404);
+    });
   });
 
   describe('server notices', () => {

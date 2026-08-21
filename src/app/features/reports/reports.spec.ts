@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AxeApiService, AxeError, EventReport, ReportsPage } from '../../core/axe-api.service';
 import { ConnectionService } from '../../core/connection.service';
+import { ToastService } from '../../core/toast.service';
 import { ReportsComponent } from './reports';
 
 function report(overrides: Partial<EventReport> = {}): EventReport {
@@ -92,5 +93,89 @@ describe('ReportsComponent', () => {
     await fixture.whenStable();
 
     expect(spy).toHaveBeenLastCalledWith({ from: 50, limit: 50 });
+  });
+
+  describe('dismissing a report', () => {
+    async function settle(fixture: Awaited<ReturnType<typeof create>>) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      // dismissReport() is a plain async component method, not tracked by
+      // Angular's PendingTasks the way the resource() loader is — a
+      // macrotask flush guarantees its .then()/.catch() has actually run
+      // before DOM/service state is inspected (see the equivalent helper
+      // in users.spec.ts).
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+
+    it('dismisses a report from the row action through the confirm dialog', async () => {
+      vi.spyOn(api, 'listReports')
+        .mockResolvedValueOnce(page([report()]))
+        // The row is removed by re-fetching (matching Users/Media's
+        // reload-on-success pattern), not by splicing the local array.
+        .mockResolvedValueOnce(page([]));
+      const deleteSpy = vi.spyOn(api, 'deleteReport').mockResolvedValue({});
+      const fixture = await create();
+
+      const dismissBtn = Array.from<HTMLButtonElement>(
+        fixture.nativeElement.querySelectorAll('button'),
+      ).find((b) => b.textContent?.trim() === 'Dismiss')!;
+      dismissBtn.click();
+      await settle(fixture);
+
+      const confirmBtn = Array.from<HTMLButtonElement>(
+        fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
+      ).find((b) => b.textContent?.trim() === 'Dismiss')!;
+      confirmBtn.click();
+      await settle(fixture);
+
+      expect(deleteSpy).toHaveBeenCalledWith(1);
+      // Removed from the list by re-fetching, matching Users/Media.
+      expect(fixture.nativeElement.textContent).toContain('No reports.');
+    });
+
+    it('dismisses a report from the detail dialog and closes it', async () => {
+      vi.spyOn(api, 'listReports').mockResolvedValue(page([report()]));
+      vi.spyOn(api, 'deleteReport').mockResolvedValue({});
+      const fixture = await create();
+
+      const detailBtn = Array.from<HTMLButtonElement>(
+        fixture.nativeElement.querySelectorAll('button'),
+      ).find((b) => b.textContent?.includes('Detail'))!;
+      detailBtn.click();
+      await settle(fixture);
+      expect(fixture.nativeElement.querySelector('app-detail-dialog')).toBeTruthy();
+
+      const dismissInDialog = Array.from<HTMLButtonElement>(
+        fixture.nativeElement.querySelectorAll('app-detail-dialog button'),
+      ).find((b) => b.textContent?.includes('Dismiss report'))!;
+      dismissInDialog.click();
+      await settle(fixture);
+
+      const confirmBtn = Array.from<HTMLButtonElement>(
+        fixture.nativeElement.querySelectorAll('app-confirm-dialog button'),
+      ).find((b) => b.textContent?.trim() === 'Dismiss')!;
+      confirmBtn.click();
+      await settle(fixture);
+
+      expect(fixture.nativeElement.querySelector('app-detail-dialog')).toBeFalsy();
+    });
+
+    it('toasts an error and keeps the confirm dialog open on a failed dismiss', async () => {
+      vi.spyOn(api, 'listReports').mockResolvedValue(page([report()]));
+      vi.spyOn(api, 'deleteReport').mockRejectedValue(new AxeError('Not found', 404, 'M_NOT_FOUND'));
+      const fixture = await create();
+      const c = fixture.componentInstance;
+
+      c.confirmDismiss.set(report());
+      await c.dismissReport();
+      await settle(fixture);
+
+      expect(TestBed.inject(ToastService).toasts()[0]?.message).toBe('Not found');
+      // Dialog stays open on failure — same convention as the media page's
+      // quarantine confirm dialog.
+      expect(c.confirmDismiss()).not.toBeNull();
+    });
   });
 });
